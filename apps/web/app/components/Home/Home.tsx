@@ -39,7 +39,7 @@ export default function Home() {
 							Opsflow
 						</motion.p>
 						<motion.h1
-							className="m-0 text-[clamp(1.35rem,3.4vw,1.9rem)] leading-tight font-medium tracking-tight text-secondary"
+							className="m-0 text-[clamp(1.35rem,3.4vw,1.9rem)] leading-tight font-medium tracking-tight text-muted-foreground"
 							initial={reduceMotion ? false : "hidden"}
 							animate="show"
 							variants={rise}
@@ -270,7 +270,7 @@ export default function Home() {
 									transition={{ duration: 0.55, delay: index * 0.08, ease }}
 								>
 									<blockquote className="m-0">
-										<p className="m-0 text-base leading-relaxed text-secondary">
+										<p className="m-0 text-base leading-relaxed text-muted-foreground">
 											“{item.quote}”
 										</p>
 										<footer className="mt-5">
