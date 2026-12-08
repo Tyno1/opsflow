@@ -55,7 +55,7 @@ export default function PricingPage() {
 						Pricing
 					</motion.p>
 					<motion.h1
-						className="mt-4 m-0 text-[clamp(1.25rem,2.8vw,1.7rem)] leading-tight font-medium tracking-tight text-secondary"
+						className="mt-4 m-0 text-[clamp(1.25rem,2.8vw,1.7rem)] leading-tight font-medium tracking-tight text-muted-foreground"
 						initial={reduceMotion ? false : "hidden"}
 						animate="show"
 						variants={rise}
@@ -118,7 +118,7 @@ export default function PricingPage() {
 								{plan.features.map((feature) => (
 									<li
 										key={feature}
-										className="border-t border-border-soft pt-3 text-sm text-secondary first:border-t-0 first:pt-0"
+										className="border-t border-border-soft pt-3 text-sm text-muted-foreground first:border-t-0 first:pt-0"
 									>
 										{feature}
 									</li>

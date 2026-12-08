@@ -1,57 +1,44 @@
 # @repo/dtos
 
-Shared API contract and TypeScript types for opsflow.
+The API contract for opsflow.
 
-Single source of truth: [`openapi.yaml`](./openapi.yaml) → generated types → entity and endpoint DTOs.
+**Single source of truth:** [`openapi.yaml`](./openapi.yaml) (OpenAPI 3.1). One
+generator, [`@hey-api/openapi-ts`](https://heyapi.dev), produces both the
+TypeScript types and the Zod schemas from it in a single run, so the two cannot
+drift apart. Configuration: [`openapi-ts.config.ts`](./openapi-ts.config.ts).
 
-## Structure
+## Entry points
 
-```
-src/
-├── generated/     # Auto-generated from openapi.yaml (do not edit)
-├── entities/      # Domain schemas (Ticket, User, etc.)
-├── endpoints/     # Per-route request/response types
-└── lib/           # Path and schema helpers
-```
-
-## Generate types
-
-```sh
-npm run generate
-```
-
-Or from the repo root:
-
-```sh
-npm run gen
-```
-
-## Usage
+| Import | Contents | Used by |
+|---|---|---|
+| `@repo/dtos` | TypeScript types (`src/generated/types.gen.ts`) | web, api-service |
+| `@repo/dtos/validation` | Zod schemas (`src/generated/zod.gen.ts`) | api-service |
+| `@repo/dtos/openapi.yaml` | the parsed spec | docs (Swagger UI) |
 
 ```ts
-// Domain entities
-import type { Ticket, User } from "@repo/dtos";
+// Types: models and per-endpoint request/response types
+import type { User, Role, PostAuthSessionResponse } from "@repo/dtos";
 
-// Endpoint-specific types
-import type {
-  TicketGetResponse,
-  TicketGet404Response,
-} from "@repo/dtos/endpoints/tickets/by-id/get.js";
+// Zod: models (zUser) and per-endpoint schemas (zPostAuthSessionBody, zGetOrganizationsInvitesQuery, …)
+import { zPostAuthSessionBody } from "@repo/dtos/validation";
 ```
 
-## Type helpers
+## Generate
 
-Types follow the [openapi-typescript](https://openapi-typescript.dev) `paths` / `components` pattern:
-
-- `Schema<"Ticket">`: domain schema from `components["schemas"]`
-- `PathResponse<"/tickets/{ticketId}", "get", 200>`: response body for a path + method + status
-
-## OpenAPI spec
-
-The spec covers auth, organizations (domains, taxonomy, platform access log),
-users, tickets, comments, AI features, analytics, notifications, and platform
-operator routes. Local dev server URL:
-
+```sh
+npm run generate        # in this package
+npm run gen             # from the repo root
 ```
-http://localhost:4000/v1
-```
+
+Generated files live in `src/generated/` and are committed. Never edit them.
+
+## Spec conventions
+
+- **Response schemas list every property in `required`.** A response always
+  contains every field; "no value" is `null`, never a missing key.
+- **Nullability is explicit:** `type: [ string, "null" ]`, or
+  `anyOf: [ { $ref: … }, { type: "null" } ]` for references.
+- **Request schemas** use `required` only for fields the client must send;
+  fields with a `default` may be omitted.
+- **Objects are strict.** The generated Zod schemas reject unknown keys
+  (configured in `openapi-ts.config.ts`).

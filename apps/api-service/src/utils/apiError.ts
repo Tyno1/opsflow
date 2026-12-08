@@ -1,4 +1,4 @@
-import type { Response } from "express";
+import type { ErrorRequestHandler } from "express";
 import { errors as joseErrors } from "jose";
 import { ZodError } from "zod";
 import { logger } from "@/helpers/pino-logger.js";
@@ -48,11 +48,16 @@ export function apiError(
 	return new ApiError(statusOrDef, message ?? "");
 }
 
-export function sendApiError(
-	res: Response,
-	error: unknown,
-	logContext?: string,
-): void {
+/**
+ * The app's single error handler (registered last in index.ts). Express 5
+ * forwards errors thrown in async handlers here, so routes need no try/catch.
+ */
+export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
+	if (res.headersSent) {
+		next(error);
+		return;
+	}
+
 	if (error instanceof ApiError) {
 		res.status(error.status).json(error.toJSON());
 		return;
@@ -63,13 +68,14 @@ export function sendApiError(
 		return;
 	}
 
+	// Request input that fails its contract schema (zX.parse in a controller).
 	if (error instanceof ZodError) {
-		res.status(500).json({ message: "Invalid response shape" });
-		logger.error({ err: error }, logContext ?? "Response validation failed");
+		res
+			.status(400)
+			.json({ message: error.issues.map((issue) => issue.message).join("; ") });
 		return;
 	}
 
-	logger.error({ err: error }, logContext ?? "Unhandled error");
-
+	logger.error({ err: error }, `${req.method} ${req.originalUrl} failed`);
 	res.status(500).json({ message: "Internal server error" });
-}
+};

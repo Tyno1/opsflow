@@ -1,4 +1,4 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info:
   title: AI Helpdesk Platform API
   description: >
@@ -132,6 +132,14 @@ paths:
                 $ref: '#/components/schemas/AuthResponse'
         '401':
           description: Entra ID token missing, invalid, or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: >
+            The account is DEACTIVATED (error code ACCOUNT_DEACTIVATED). No
+            session is established and no organization data is returned.
           content:
             application/json:
               schema:
@@ -400,6 +408,11 @@ paths:
         Creates a pending invite record; the invited role is applied
         automatically when that email signs in via Entra ID and hits POST
         /auth/session for the first time.
+
+        The OWNER role cannot be granted by invite (error code
+        ROLE_NOT_INVITABLE): ownership is transferred explicitly, so an ADMIN
+        cannot escalate by inviting an account they control as OWNER. The
+        acting user must be ACTIVE.
       security:
         - entraBearerAuth: []
       requestBody:
@@ -416,7 +429,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/Invite'
         '403':
-          description: Insufficient permissions
+          description: >
+            Insufficient permissions (actor is not an ACTIVE OWNER or ADMIN), or
+            the requested role is OWNER (ROLE_NOT_INVITABLE)
         '409':
           description: A pending invite already exists for this email in this organization
       x-required-roles:
@@ -1647,6 +1662,10 @@ components:
       type: string
       enum: [ OWNER, ADMIN, AGENT, REQUESTER, VENDOR ]
 
+    UserStatus:
+      type: string
+      enum: [ PENDING_ONBOARDING, ACTIVE, PENDING_APPROVAL, DEACTIVATED ]
+
     TicketStatus:
       type: string
       enum: [ OPEN, IN_PROGRESS, WAITING_ON_REQUESTER, RESOLVED, CLOSED ]
@@ -1668,6 +1687,7 @@ components:
 
     Invite:
       type: object
+      required: [ id, organizationId, email, role, status, invitedByUserId, expiresAt, createdAt, acceptedAt ]
       description: >
         A pending offer for someone to join an organization with a specific
         role. Consumed exactly once, at the point the invited email first
@@ -1688,7 +1708,7 @@ components:
           type: string
           enum: [ PENDING, ACCEPTED, EXPIRED, REVOKED ]
         invitedByUserId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
           description: The Owner/Admin who created this invite, for audit purposes
         expiresAt:
@@ -1702,9 +1722,8 @@ components:
           type: string
           format: date-time
         acceptedAt:
-          type: string
+          type: [ string, "null" ]
           format: date-time
-          nullable: true
 
     CreateAuthSessionRequest:
       type: object
@@ -1750,6 +1769,7 @@ components:
 
     OrganizationPublicSummary:
       type: object
+      required: [ id, name, subdomain ]
       properties:
         id:
           type: string
@@ -1833,9 +1853,8 @@ components:
         priority:
           $ref: '#/components/schemas/TicketPriority'
         assignedToId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
           description: >
             Null explicitly unassigns the ticket. Must reference a User with
             status: ACTIVE in this org — assigning to a DEACTIVATED user is
@@ -1866,6 +1885,7 @@ components:
 
     SuggestReplyResponse:
       type: object
+      required: [ suggestion, confidence ]
       properties:
         suggestion:
           type: string
@@ -1875,6 +1895,7 @@ components:
 
     SummarizeTicketResponse:
       type: object
+      required: [ summary, keyPoints ]
       properties:
         summary:
           type: string
@@ -1885,21 +1906,19 @@ components:
 
     ClassifyTicketResponse:
       type: object
+      required: [ type, departmentId, categoryId, subcategoryId, priority, sentiment, shouldEscalate ]
       properties:
         type:
           $ref: '#/components/schemas/TicketType'
         departmentId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
         categoryId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
         subcategoryId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
         priority:
           $ref: '#/components/schemas/TicketPriority'
         sentiment:
@@ -1910,6 +1929,7 @@ components:
 
     AnalyticsDepartmentMetrics:
       type: object
+      required: [ departmentId, departmentName, ticketCount, avgResolutionTimeHours ]
       properties:
         departmentId:
           type: string
@@ -1923,6 +1943,7 @@ components:
 
     AnalyticsAgentMetrics:
       type: object
+      required: [ agentId, agentName, assignedCount, resolvedCount ]
       properties:
         agentId:
           type: string
@@ -1936,6 +1957,7 @@ components:
 
     AnalyticsOverview:
       type: object
+      required: [ ticketsCreated, ticketsResolved, avgResolutionTimeHours, avgFirstResponseTimeMinutes, ticketsByStatus, ticketsByDepartment, ticketsByAgent ]
       properties:
         ticketsCreated:
           type: integer
@@ -1960,6 +1982,7 @@ components:
 
     PaginatedNotifications:
       type: object
+      required: [ data, page, limit, total ]
       properties:
         data:
           type: array
@@ -1984,6 +2007,7 @@ components:
 
     Notification:
       type: object
+      required: [ id, userId, organizationId, type, channel, relatedTicketId, status, sentAt, createdAt ]
       description: >
         A log record of one notification delivery attempt. Exists mainly for
         audit and idempotency (avoid resending the same event on retry), not as
@@ -2017,9 +2041,8 @@ components:
           description: Only channel implemented in v1; schema allows for future channels
             (SMS, push) without a breaking change
         relatedTicketId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
         status:
           type: string
           enum: [ SENT, SUPPRESSED, FAILED ]
@@ -2031,15 +2054,15 @@ components:
             send attempt errored, safe to retry per normal Service Bus
             dead-letter handling.
         sentAt:
-          type: string
+          type: [ string, "null" ]
           format: date-time
-          nullable: true
         createdAt:
           type: string
           format: date-time
 
     AuthResponse:
       type: object
+      required: [ user, organization, needsOnboarding ]
       description: >
         Application-level session info returned after syncing an Entra ID token.
         Does not include the Entra ID token itself — the frontend already holds
@@ -2049,8 +2072,9 @@ components:
         user:
           $ref: '#/components/schemas/User'
         organization:
-          $ref: '#/components/schemas/Organization'
-          nullable: true
+          anyOf:
+            - $ref: '#/components/schemas/Organization'
+            - type: "null"
           description: >
             Null when user.status is PENDING_ONBOARDING — no organization exists
             yet. Non-null in every other case.
@@ -2064,6 +2088,7 @@ components:
 
     OrganizationDomain:
       type: object
+      required: [ id, organizationId, domain, verified, verificationToken, verifiedAt, createdAt, updatedAt ]
       description: >
         A domain associated with an organization. Auto-registered during
         bootstrap (first user at a new org), or manually claimed via the
@@ -2101,9 +2126,8 @@ components:
           type: string
           description: DNS TXT record value the Owner must publish to verify ownership
         verifiedAt:
-          type: string
+          type: [ string, "null" ]
           format: date-time
-          nullable: true
         createdAt:
           type: string
           format: date-time
@@ -2113,6 +2137,7 @@ components:
 
     Organization:
       type: object
+      required: [ id, name, subdomain, supportEmail, createdAt, updatedAt ]
       properties:
         id:
           type: string
@@ -2141,6 +2166,7 @@ components:
 
     User:
       type: object
+      required: [ id, identityProvider, externalId, organizationId, name, email, role, status, createdAt ]
       description: >
         Application-level user record. Identity/authentication is owned by an
         external identity provider (currently Microsoft Entra ID External ID) —
@@ -2171,9 +2197,8 @@ components:
             IDs are only guaranteed unique within their own provider, not
             globally across providers.
         organizationId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
           description: >
             Null only while status is PENDING_ONBOARDING — the identity has
             authenticated but has not yet completed org bootstrap (see POST
@@ -2187,16 +2212,15 @@ components:
           type: string
           format: email
         role:
-          $ref: '#/components/schemas/Role'
-          nullable: true
+          anyOf:
+            - $ref: '#/components/schemas/Role'
+            - type: "null"
           description: >
             Null when status is PENDING_APPROVAL (resolved to an org via
             subdomain but not yet approved) or PENDING_ONBOARDING (no org exists
             yet at all) — either way, no active permissions.
         status:
-          type: string
-          enum: [ PENDING_ONBOARDING, ACTIVE, PENDING_APPROVAL, DEACTIVATED ]
-          default: ACTIVE
+          $ref: '#/components/schemas/UserStatus'
           description: >
             PENDING_ONBOARDING: identity authenticated via Entra ID and a User
             row exists, but no Organization has been created or joined yet —
@@ -2217,6 +2241,7 @@ components:
 
     PaginatedUsers:
       type: object
+      required: [ data, page, limit, total ]
       properties:
         data:
           type: array
@@ -2231,6 +2256,7 @@ components:
 
     PaginatedOrganizations:
       type: object
+      required: [ data, page, limit, total ]
       properties:
         data:
           type: array
@@ -2255,9 +2281,8 @@ components:
         type:
           $ref: '#/components/schemas/TicketType'
         departmentId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
           description: >
             Optional — a requester may pick a department directly, or leave it
             unset and let AI classification (see POST
@@ -2270,6 +2295,7 @@ components:
 
     Ticket:
       type: object
+      required: [ id, organizationId, title, description, status, priority, type, departmentId, categoryId, subcategoryId, sentiment, createdById, assignedToId, createdAt, updatedAt ]
       properties:
         id:
           type: string
@@ -2288,31 +2314,27 @@ components:
         type:
           $ref: '#/components/schemas/TicketType'
         departmentId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
         categoryId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
           description: >
             Current classification, for fast reads. Full history of how this was
             set (AI vs. manual, and any re-classification) lives in
             TicketClassification — see GET /tickets/{ticketId}/classifications.
         subcategoryId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
         sentiment:
-          type: string
-          enum: [ positive, neutral, negative, angry ]
+          type: [ string, "null" ]
+          enum: [ positive, neutral, negative, angry, null ]
         createdById:
           type: string
           format: uuid
         assignedToId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
         createdAt:
           type: string
           format: date-time
@@ -2322,6 +2344,7 @@ components:
 
     PaginatedTickets:
       type: object
+      required: [ data, page, limit, total ]
       properties:
         data:
           type: array
@@ -2336,6 +2359,7 @@ components:
 
     Comment:
       type: object
+      required: [ id, ticketId, authorUserId, body, isInternalNote, createdAt ]
       properties:
         id:
           type: string
@@ -2356,6 +2380,7 @@ components:
 
     Department:
       type: object
+      required: [ id, organizationId, name, isActive, createdAt, updatedAt ]
       description: >
         An org-defined team that owns a slice of the ticket queue (e.g. "IT",
         "Facilities", "HR"). Deliberately org-scoped, real Prisma- backed
@@ -2390,6 +2415,7 @@ components:
 
     Category:
       type: object
+      required: [ id, departmentId, name, isActive, createdAt, updatedAt ]
       description: A topic grouping beneath a Department (e.g. "Hardware" under IT).
       properties:
         id:
@@ -2413,6 +2439,7 @@ components:
 
     Subcategory:
       type: object
+      required: [ id, categoryId, name, isActive, createdAt, updatedAt ]
       description: >
         The most specific classification level, beneath a Category (e.g.
         "Laptop" under Hardware). This is the hard floor — no level beneath
@@ -2440,6 +2467,7 @@ components:
 
     TicketActivity:
       type: object
+      required: [ id, ticketId, actorUserId, platformAccessSessionId, type, fromValue, toValue, metadata, createdAt ]
       description: >
         Audit log entry for a single field change on a ticket (status, priority,
         assignment, etc.) — powers a ticket history timeline in the UI. Every
@@ -2453,16 +2481,14 @@ components:
           type: string
           format: uuid
         actorUserId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
           description: >
             Null for system-driven changes (e.g. AI classification setting the
             initial category) rather than a human action.
         platformAccessSessionId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
           description: >
             Set when this change was made by a PlatformUser during an active
             PlatformAccessSession, rather than by a member of the org itself —
@@ -2481,12 +2507,11 @@ components:
               CATEGORY_CHANGED
             ]
         fromValue:
-          type: string
-          nullable: true
+          type: [ string, "null" ]
         toValue:
           type: string
         metadata:
-          type: object
+          type: [ object, "null" ]
           additionalProperties: true
           description: Free-form extra context specific to the activity type (e.g. a
             reassignment note)
@@ -2496,6 +2521,7 @@ components:
 
     TicketAssignment:
       type: object
+      required: [ id, ticketId, assigneeUserId, assignedByUserId, assignedAt, note ]
       description: >
         History of ticket assignments. Ticket.assignedToId always holds the
         current assignee for fast reads; this table is the full audit trail (who
@@ -2511,9 +2537,8 @@ components:
           type: string
           format: uuid
         assigneeUserId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
           description: >
             Null represents an unassignment event — PATCH /tickets/{ticketId}
             with assignedToId: null writes a row here with assigneeUserId: null,
@@ -2521,20 +2546,19 @@ components:
             history the same way an assignment is, rather than being an
             unrepresentable state.
         assignedByUserId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
           description: Null if the assignment was automated rather than performed by a
             person
         assignedAt:
           type: string
           format: date-time
         note:
-          type: string
-          nullable: true
+          type: [ string, "null" ]
 
     TicketSummary:
       type: object
+      required: [ id, ticketId, summary, keyPoints, model, createdAt ]
       description: >
         Persisted output of POST /ai/tickets/{ticketId}/summarize. Multiple rows
         per ticket are allowed (re-summarized as a thread grows); the frontend
@@ -2564,6 +2588,7 @@ components:
 
     TicketClassification:
       type: object
+      required: [ id, ticketId, type, departmentId, categoryId, subcategoryId, priority, sentiment, source, shouldEscalate, createdAt ]
       description: >
         Persisted output of POST /ai/tickets/{ticketId}/classify.
         Ticket.type/departmentId/categoryId/subcategoryId/priority/ sentiment
@@ -2581,17 +2606,14 @@ components:
         type:
           $ref: '#/components/schemas/TicketType'
         departmentId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
         categoryId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
         subcategoryId:
-          type: string
+          type: [ string, "null" ]
           format: uuid
-          nullable: true
         priority:
           $ref: '#/components/schemas/TicketPriority'
         sentiment:
@@ -2613,6 +2635,7 @@ components:
 
     PlatformUser:
       type: object
+      required: [ id, identityProvider, externalId, email, name, role, createdAt ]
       description: >
         The operator's own internal staff (not a role within any tenant
         Organization). Deliberately a separate entity from User rather than a
@@ -2648,6 +2671,7 @@ components:
 
     PlatformAccessSession:
       type: object
+      required: [ id, platformUserId, organizationId, reason, startedAt, endedAt ]
       description: >
         An explicit, time-boxed, audited grant of a PlatformUser's access to one
         Organization's data. Elevated access is never standing/implicit — a
@@ -2674,15 +2698,15 @@ components:
           type: string
           format: date-time
         endedAt:
-          type: string
+          type: [ string, "null" ]
           format: date-time
-          nullable: true
           description: Null while the session is still active. A session should also
             auto-expire server-side after a bounded duration even if never
             explicitly ended.
 
     PaginatedPlatformAccessSessions:
       type: object
+      required: [ data, page, limit, total ]
       properties:
         data:
           type: array
@@ -2697,6 +2721,7 @@ components:
 
     Error:
       type: object
+      required: [ message ]
       properties:
         message:
           type: string

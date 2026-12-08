@@ -1,22 +1,26 @@
-import type { CreateAuthSessionRequest } from "@repo/dtos/validation";
-import type { Invite, User } from "@/generated/prisma/client.js";
+import type { CreateAuthSessionRequest } from "@repo/dtos";
+import {
+	organizationPublicSelect,
+	type PublicOrganization,
+	type PublicUser,
+	userPublicSelect,
+} from "@/db/public-selects.js";
+import type { Invite } from "@/generated/prisma/client.js";
 import prisma from "@/helpers/prisma-client.js";
 import { apiError } from "@/utils/apiError.js";
 import type { EntraIdClaims } from "./session.js";
 
 type AuthSessionResult = {
 	statusCode: 200 | 201;
-	user: User;
-	organization: Awaited<
-		ReturnType<typeof prisma.organization.findUnique>
-	> | null;
+	user: PublicUser;
+	organization: PublicOrganization | null;
 	needsOnboarding: boolean;
 };
 
 function buildAuthSessionResult(
 	statusCode: 200 | 201,
-	user: User,
-	organization: AuthSessionResult["organization"],
+	user: PublicUser,
+	organization: PublicOrganization | null,
 ): AuthSessionResult {
 	const needsOnboarding = user.status === "PENDING_ONBOARDING";
 	return {
@@ -35,12 +39,14 @@ async function findExistingUser(oid: string) {
 				externalId: oid,
 			},
 		},
+		select: userPublicSelect,
 	});
 }
 
 async function loadOrganization(organizationId: string) {
 	return prisma.organization.findUniqueOrThrow({
 		where: { id: organizationId },
+		select: organizationPublicSelect,
 	});
 }
 
@@ -59,6 +65,7 @@ async function provisionFromInvite(
 				organizationId: invite.organizationId,
 				status: "ACTIVE",
 			},
+			select: userPublicSelect,
 		});
 
 		await tx.invite.update({
@@ -87,6 +94,7 @@ async function provisionPendingApproval(
 			organizationId,
 			status: "PENDING_APPROVAL",
 		},
+		select: userPublicSelect,
 	});
 
 	const organization = await loadOrganization(organizationId);
@@ -106,6 +114,7 @@ async function provisionPendingOnboarding(
 			organizationId: null,
 			status: "PENDING_ONBOARDING",
 		},
+		select: userPublicSelect,
 	});
 
 	return buildAuthSessionResult(201, user, null);
@@ -117,6 +126,14 @@ async function provisionAuthSession(
 ): Promise<AuthSessionResult> {
 	const existingUser = await findExistingUser(claims.oid);
 	if (existingUser) {
+		if (existingUser.status === "DEACTIVATED") {
+			throw apiError({
+				status: 403,
+				code: "ACCOUNT_DEACTIVATED",
+				message: "This account has been deactivated",
+			});
+		}
+
 		if (existingUser.status === "PENDING_ONBOARDING") {
 			return buildAuthSessionResult(200, existingUser, null);
 		}

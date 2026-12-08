@@ -7,21 +7,12 @@ export default async function middleware(
 	_res: Response,
 	next: NextFunction,
 ) {
-	try {
-		const authorization = req.headers.authorization;
-		if (
-			!authorization ||
-			Array.isArray(authorization) ||
-			!authorization.startsWith("Bearer ")
-		) {
-			throw apiError(401, "Unauthorized, bearer token is required");
-		}
-
-		const idToken = authorization.slice("Bearer ".length);
-		req.auth = await syncSession(idToken);
-
-		next();
-	} catch (error) {
-		next(error);
+	// Express 5 forwards a rejected promise to the error handler.
+	const authorization = req.headers.authorization;
+	if (!authorization?.startsWith("Bearer ")) {
+		throw apiError(401, "Unauthorized, bearer token is required");
 	}
+
+	req.auth = await syncSession(authorization.slice("Bearer ".length));
+	next();
 }

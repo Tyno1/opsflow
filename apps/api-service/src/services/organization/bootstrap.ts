@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { CreateOrganizationBootstrapRequest } from "@repo/dtos/validation";
+import type { CreateOrganizationBootstrapRequest } from "@repo/dtos";
+import {
+	organizationPublicSelect,
+	userPublicSelect,
+} from "@/db/public-selects.js";
 import { Prisma } from "@/generated/prisma/client.js";
 import prisma from "@/helpers/prisma-client.js";
 import {
@@ -72,6 +76,7 @@ async function completeOrganizationBootstrap(
 					subdomain: input.subdomain,
 					supportEmail: user.email,
 				},
+				select: organizationPublicSelect,
 			});
 
 			if (shouldRegisterDomain) {
@@ -92,6 +97,7 @@ async function completeOrganizationBootstrap(
 					role: "OWNER",
 					status: "ACTIVE",
 				},
+				select: userPublicSelect,
 			});
 
 			return { user: updatedUser, organization };

@@ -26,7 +26,7 @@ export default function AboutPage() {
 						Opsflow
 					</motion.p>
 					<motion.h1
-						className="m-0 text-[clamp(1.35rem,3vw,1.85rem)] leading-tight font-medium tracking-tight text-secondary"
+						className="m-0 text-[clamp(1.35rem,3vw,1.85rem)] leading-tight font-medium tracking-tight text-muted-foreground"
 						initial={reduceMotion ? false : "hidden"}
 						animate="show"
 						variants={rise}

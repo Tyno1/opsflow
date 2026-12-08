@@ -1,28 +1,26 @@
 import type {
 	CreateOrganizationInviteRequest,
-	GetOrganizationsInvitesQueryParams,
-	Invite as InviteDto,
-} from "@repo/dtos/validation";
-import type { Invite } from "@/generated/prisma/client.js";
+	GetOrganizationsInvitesData,
+} from "@repo/dtos";
+import { invitePublicSelect, type PublicInvite } from "@/db/public-selects.js";
+import type { Role } from "@/generated/prisma/client.js";
 import prisma from "@/helpers/prisma-client.js";
 import type { EntraIdClaims } from "@/services/auth/session.js";
 import { apiError } from "@/utils/apiError.js";
 
 const INVITE_TTL_DAYS = 7;
 
-function toInviteDto(invite: Invite): InviteDto {
-	return {
-		id: invite.id,
-		organizationId: invite.organizationId,
-		email: invite.email,
-		role: invite.role,
-		status: invite.status,
-		invitedByUserId: invite.invitedByUserId ?? undefined,
-		expiresAt: invite.expiresAt.toISOString(),
-		createdAt: invite.createdAt.toISOString(),
-		acceptedAt: invite.acceptedAt?.toISOString() ?? null,
-	} satisfies InviteDto;
-}
+/**
+ * Roles an OWNER or ADMIN may hand out by invite. OWNER is deliberately absent:
+ * ownership must be transferred explicitly, never granted through an invite,
+ * otherwise an ADMIN could invite an account they control as OWNER.
+ */
+const INVITABLE_ROLES: ReadonlySet<Role> = new Set([
+	"ADMIN",
+	"AGENT",
+	"REQUESTER",
+	"VENDOR",
+]);
 
 async function requireInviteAdmin(claims: EntraIdClaims) {
 	const actor = await prisma.user.findUnique({
@@ -37,7 +35,7 @@ async function requireInviteAdmin(claims: EntraIdClaims) {
 	const organizationId = actor?.organizationId;
 	const role = actor?.role;
 
-	if (!actor || !organizationId || !role) {
+	if (actor?.status !== "ACTIVE" || !organizationId || !role) {
 		throw apiError(403, "Insufficient permissions");
 	}
 
@@ -51,8 +49,16 @@ async function requireInviteAdmin(claims: EntraIdClaims) {
 async function createOrganizationInvite(
 	claims: EntraIdClaims,
 	input: CreateOrganizationInviteRequest,
-): Promise<InviteDto> {
+): Promise<PublicInvite> {
 	const actor = await requireInviteAdmin(claims);
+
+	if (!INVITABLE_ROLES.has(input.role)) {
+		throw apiError({
+			status: 403,
+			code: "ROLE_NOT_INVITABLE",
+			message: `The ${input.role} role cannot be granted by invite`,
+		});
+	}
 
 	const existingInvite = await prisma.invite.findFirst({
 		where: {
@@ -73,7 +79,7 @@ async function createOrganizationInvite(
 	const expiresAt = new Date();
 	expiresAt.setDate(expiresAt.getDate() + INVITE_TTL_DAYS);
 
-	const invite = await prisma.invite.create({
+	return prisma.invite.create({
 		data: {
 			organizationId: actor.organizationId,
 			email: input.email,
@@ -81,26 +87,24 @@ async function createOrganizationInvite(
 			invitedByUserId: actor.id,
 			expiresAt,
 		},
+		select: invitePublicSelect,
 	});
-
-	return toInviteDto(invite);
 }
 
 async function listOrganizationInvites(
 	claims: EntraIdClaims,
-	query: GetOrganizationsInvitesQueryParams = {},
-): Promise<InviteDto[]> {
+	query: GetOrganizationsInvitesData["query"] = {},
+): Promise<PublicInvite[]> {
 	const actor = await requireInviteAdmin(claims);
 
-	const invites = await prisma.invite.findMany({
+	return prisma.invite.findMany({
 		where: {
 			organizationId: actor.organizationId,
-			...(query.status ? { status: query.status } : {}),
+			...(query?.status ? { status: query.status } : {}),
 		},
 		orderBy: { createdAt: "desc" },
+		select: invitePublicSelect,
 	});
-
-	return invites.map(toInviteDto);
 }
 
 async function deleteOrganizationInvite(

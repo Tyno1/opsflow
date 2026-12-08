@@ -19,7 +19,12 @@
 		"test": {},
 		"generate": {
 			"dependsOn": ["^generate"],
-			"inputs": ["openapi.yaml", "prisma/schema.prisma", "prisma.config.ts"],
+			"inputs": [
+				"openapi.yaml",
+				"openapi-ts.config.ts",
+				"prisma/schema.prisma",
+				"prisma.config.ts"
+			],
 			"outputs": ["src/generated/**"]
 		},
 		"dev": {
