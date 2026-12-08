@@ -13,7 +13,7 @@ drift apart. Configuration: [`openapi-ts.config.ts`](./openapi-ts.config.ts).
 |---|---|---|
 | `@repo/dtos` | TypeScript types (`src/generated/types.gen.ts`) | web, api-service |
 | `@repo/dtos/validation` | Zod schemas (`src/generated/zod.gen.ts`) | api-service |
-| `@repo/dtos/openapi.yaml` | the parsed spec | docs (Swagger UI) |
+| `@repo/dtos/openapi.yaml` | the parsed spec (`src/openapi-yaml.ts`) | docs (Swagger UI) |
 
 ```ts
 // Types: models and per-endpoint request/response types

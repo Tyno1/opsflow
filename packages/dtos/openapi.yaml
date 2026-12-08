@@ -22,6 +22,12 @@ servers:
 
 tags:
   - name: Auth
+    description: >
+      Sign-in is delegated to Microsoft Entra ID External ID. The web app
+      (Auth.js with the Entra ID provider) handles the redirect and receives
+      the ID token; this API never sees or stores a password. These endpoints
+      only turn a validated Entra ID token into an application user with
+      organization and role context.
   - name: Organizations
   - name: Users
   - name: Tickets
@@ -33,75 +39,49 @@ tags:
 
 paths:
   # ---------- AUTH ----------
-  # Authentication itself is delegated to Microsoft Entra ID External ID.
-  # The frontend (MSAL / NextAuth with the Entra ID provider) handles the
-  # actual sign-in redirect and receives an ID/access token directly from
-  # Entra ID — this API never sees or stores a password. These endpoints
-  # only cover what the API itself is responsible for: turning a validated
-  # Entra ID token into an application user record with org/role context.
-  # /auth/session org/role resolution order (see AuthResponse for shape):
-  #   0. A User row already exists for this (identityProvider,
-  #      externalId)? Three possible outcomes, not two:
-  #      a) organizationId is set, status ACTIVE or PENDING_APPROVAL ->
-  #         return the existing user + organization as-is (200).
-  #      b) status PENDING_ONBOARDING (organizationId null) -> return
-  #         { user, organization: null, needsOnboarding: true } (200).
-  #         The frontend redirects to org-creation; nothing further
-  #         happens here until POST /organizations/bootstrap is called.
-  #      c) No row at all for this identity -> fall through to steps 1-3.
-  #   1. Pending Invite for this email? -> join that org, invited role,
-  #      status ACTIVE. Checked first and unconditionally -- an invite is
-  #      the strongest signal (a human already decided this person
-  #      belongs here) and must not depend on subdomain being present.
-  #   2. No invite, organizationSubdomain given? -> resolve org from
-  #      subdomain, create as PENDING_APPROVAL for that org. This is the
-  #      only self-discovery path for an existing org -- email-domain
-  #      matching was removed as a resolution mechanism (an internal
-  #      tool has no anonymous-visitor ambiguity to solve). VENDOR joins
-  #      exclusively via step 1 -- vendors have no relationship to an
-  #      org's subdomain either, and are always explicitly invited.
-  #   3. No invite, no subdomain -> BOOTSTRAP. This does NOT create an
-  #      Organization here. It creates only a User row:
-  #      { organizationId: null, role: null, status: PENDING_ONBOARDING },
-  #      and returns { user, organization: null, needsOnboarding: true }
-  #      (201). The org itself is created later, explicitly, by
-  #      POST /organizations/bootstrap -- the user types their real
-  #      company name and picks a subdomain rather than the backend
-  #      guessing one from their personal name/email. Auto-deriving a
-  #      name/subdomain from personal signup info produces a poor
-  #      result (a name/URL nobody chose) and, more seriously, would
-  #      risk auto-claiming a free/consumer email provider domain
-  #      (gmail.com, etc.) as this org's OrganizationDomain -- see the
-  #      free-provider check on the bootstrap endpoint below for why
-  #      that's avoided entirely.
-  #      Creating the User row immediately, rather than deferring it
-  #      until bootstrap completes, avoids a split-state window where a
-  #      valid NextAuth session exists but no backend User record
-  #      backs it -- every authenticated session always has a real User
-  #      row from the first /auth/session call onward, it may just be
-  #      incomplete (PENDING_ONBOARDING) rather than absent.
-  #
-  #      RBAC middleware must guard on organizationId being null: a
-  #      PENDING_ONBOARDING user is only permitted to call GET /auth/me
-  #      and POST /organizations/bootstrap, nothing else.
-  #
-  #      Note: domain-matching is not used as a login mechanism, so
-  #      OrganizationDomain's DNS-TXT verification flow (claim/verify
-  #      endpoints below) has no consumer that depends on `verified`
-  #      being true -- its only structural purpose is the uniqueness
-  #      constraint enforced by POST /organizations/bootstrap (see that
-  #      endpoint for the conflict-handling behavior). The manual
-  #      claim/verify endpoints are kept as a reserved capability (e.g.
-  #      a future "verified org" badge).
   /auth/session:
     post:
       tags: [ Auth ]
       summary: Exchange a validated Entra ID token for an application session
-      description: >
+      description: |
         Provisions or syncs the local User record for the authenticated Entra ID
-        identity. See the org/role resolution order documented above this path.
-        May return needsOnboarding: true with no organization if this identity
-        has not yet completed org creation — see POST /organizations/bootstrap.
+        identity, and returns it with its organization. The web app calls this
+        right after every Entra ID sign-in.
+
+        **Resolution order** (first match wins):
+
+        | # | Condition | Result | Status |
+        |---|---|---|---|
+        | 0a | User exists, `DEACTIVATED` | 403 `ACCOUNT_DEACTIVATED`, no session | — |
+        | 0b | User exists, `PENDING_ONBOARDING` | `{ user, organization: null, needsOnboarding: true }` | 200 |
+        | 0c | User exists, `ACTIVE` or `PENDING_APPROVAL` | the user and their organization, unchanged | 200 |
+        | 1 | New identity, unexpired `PENDING` invite for this email | joins that org with the invited role, status `ACTIVE`; invite marked `ACCEPTED` | 201 |
+        | 2 | New identity, no invite, `organizationSubdomain` given | joins that org as `PENDING_APPROVAL`, role `null` (404 if no org has that subdomain) | 201 |
+        | 3 | New identity, none of the above | `PENDING_ONBOARDING`, no organization: `needsOnboarding: true` | 201 |
+
+        **Why this order**
+
+        - **Invite first, unconditionally.** An invite is the strongest signal (a
+          person already decided this user belongs here), so it must not depend on
+          a subdomain being present. `VENDOR` joins only this way.
+        - **Subdomain is the only self-discovery path.** Email-domain matching was
+          removed as a way to resolve an organization: an internal tool has no
+          anonymous-visitor ambiguity to solve. `OrganizationDomain` remains only
+          for the uniqueness check in `POST /organizations/bootstrap`; its
+          claim/verify endpoints are kept as a reserved capability (for example a
+          future "verified org" badge).
+        - **Bootstrap creates a user, not an organization.** Step 3 creates only
+          the User row. The organization is created later by
+          `POST /organizations/bootstrap`, where the person types a real company
+          name and picks a subdomain, instead of the backend guessing them from
+          personal sign-up details (and risking claiming a free email domain such
+          as gmail.com).
+        - **The User row is created immediately.** Every authenticated session is
+          backed by a real User row from the first call, possibly incomplete
+          (`PENDING_ONBOARDING`), never absent.
+
+        A `PENDING_ONBOARDING` user (organizationId `null`) may only call
+        `GET /auth/me` and `POST /organizations/bootstrap`.
       security:
         - entraBearerAuth: []
       requestBody:

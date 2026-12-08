@@ -37,7 +37,7 @@ Open [http://localhost:3001/docs](http://localhost:3001/docs).
 
 ## Dependencies
 
-- `@repo/dtos`: OpenAPI spec
+- `@repo/dtos`: the OpenAPI spec, already parsed (`import spec from "@repo/dtos/openapi.yaml"`)
 - `swagger-ui-express`: API documentation UI
 
-The OpenAPI spec lives in [`packages/dtos/openapi.yaml`](../../packages/dtos/openapi.yaml).
+The spec lives in [`packages/dtos/openapi.yaml`](../../packages/dtos/openapi.yaml). It's read when the server starts, so restart the docs server after editing the spec.

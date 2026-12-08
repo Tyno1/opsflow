@@ -1,12 +1,13 @@
 # AI Helpdesk Platform — Database ERD
 
-Reflects `openapi.yml` after the B2B redesign: Requester replaces
-Customer, Vendor added (invite-only), custom domain hosting and org
-branding removed entirely, the ITIL-aligned ticket taxonomy (Department
-→ Category → Subcategory, plus `TicketType`) added as a core feature,
-and a platform-level super user (`PlatformUser` +
-`PlatformAccessSession`) added as a deliberately separate identity
-concept, not a tenant role.
+Data model for the API defined in `packages/dtos/openapi.yaml`. Key
+shapes: organizations as the tenant boundary; users with an
+Entra ID identity, a role (Owner, Admin, Agent, Requester, Vendor) and
+a status lifecycle; invites as the main way into an org; an
+ITIL-aligned ticket taxonomy (Department → Category → Subcategory, plus
+`TicketType`); and a platform-level super user (`PlatformUser` +
+`PlatformAccessSession`) as a deliberately separate identity concept,
+not a tenant role.
 
 ```mermaid
 erDiagram
@@ -57,13 +58,13 @@ erDiagram
 
     USER {
         uuid id PK
-        uuid organizationId FK
+        uuid organizationId FK "nullable, null only while PENDING_ONBOARDING"
         text identityProvider
         text externalId
         text name
         text email
         text role "nullable: OWNER, ADMIN, AGENT, REQUESTER, VENDOR"
-        text status "ACTIVE, PENDING_APPROVAL, DEACTIVATED"
+        text status "PENDING_ONBOARDING, PENDING_APPROVAL, ACTIVE, DEACTIVATED"
         timestamp createdAt
     }
 
@@ -71,8 +72,8 @@ erDiagram
         uuid id PK
         uuid organizationId FK
         text email
-        text role
-        text status
+        text role "never OWNER (enforced by the API)"
+        text status "PENDING, ACCEPTED, REVOKED, EXPIRED"
         uuid invitedByUserId FK "nullable"
         timestamp expiresAt
         timestamp createdAt
@@ -230,14 +231,25 @@ unrepresentable state.
 
 **`OrganizationDomain.domain` is globally unique, not just unique per
 org.** This is what makes the bootstrap race condition safe: if two
-people from a genuinely new company both hit the "no invite, no
-subdomain, no domain match" bootstrap path within moments of each
-other, the second auto-registration attempt hits this constraint
-instead of silently creating a duplicate organization. Rather than
-erroring, the second person is routed into the first person's
-newly-created org as `PENDING_APPROVAL` — safe even though that org's
-domain claim is itself still unverified, since `PENDING_APPROVAL`
-grants no access on its own.
+people from a genuinely new company both complete
+`POST /organizations/bootstrap` within moments of each other, the
+second one's automatic domain registration hits this constraint
+instead of silently creating a duplicate organization. The second
+person gets a **409** and is told to ask a colleague for an invite;
+they are not silently joined to an org they didn't ask for, since they
+explicitly typed a different name and subdomain. Free email providers
+(gmail.com etc.) are never registered, so unrelated people sharing a
+provider never collide. Domains are not used to sign anyone in; the
+`verified` flag and `verificationToken` support an optional DNS-TXT
+check reserved for future use.
+
+**`User.organizationId` is null only while `PENDING_ONBOARDING`.** A
+first sign-in with no invite and no subdomain creates the User row
+immediately, without an org, so every authenticated session is backed
+by a real row. `POST /organizations/bootstrap` then creates the org and
+sets `organizationId`, `role: OWNER` and `status: ACTIVE` in one
+transaction. Every other status always has an org. See
+[auth-flow.md](./auth-flow.md) for the full sign-in flow.
 
 ## Design notes
 
@@ -253,13 +265,11 @@ relationship at all, and `PlatformAccessSession` is the only bridge
 between a platform user and any specific org's data: explicit, time-
 boxed, reason-stated, and auditable, never a standing permission.
 
-**Removed entirely (present in earlier drafts, cut during the B2B
-pivot):** `OrganizationBranding`, and the `purposes`/`hostingStatus`/
-`hostingActivatedAt` fields that used to live on `OrganizationDomain`.
-This product is an internal service desk, not an external customer
-portal — nothing needs to look like it belongs to the tenant's brand,
-and nothing needs to be hosted on the tenant's own domain. See the
-PRD's Section 7 for the full reasoning behind this cut.
+**No branding or hosting data.** This product is an internal service
+desk, not an external customer portal: nothing needs to look like the
+tenant's brand or be served from the tenant's own domain, so there are
+no branding tables and `OrganizationDomain` carries no hosting state.
+See the PRD's Section 7.
 
 **`Department` → `Category` → `Subcategory` are real tables, not a
 generic `RefData` reference table.** This was a deliberate trade-off,
