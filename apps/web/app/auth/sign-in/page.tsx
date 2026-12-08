@@ -7,24 +7,24 @@ import { Container } from "@/app/components/Container";
 export const metadata = { title: "Sign in" };
 
 export default function SignInPage() {
-  return (
-    <Container>
-      <MCard
-        width="sm"
-        title={
-          <MHeading as="h1" context="card">
-            Sign in
-          </MHeading>
-        }
-        description="Sign in to your account"
-        size="lg"
-      >
-        <form action={signInAction}>
-          <MButton type="submit" className="w-full">
-            Sign in with Microsoft
-          </MButton>
-        </form>
-      </MCard>
-    </Container>
-  );
+	return (
+		<Container className="flex min-h-svh flex-col items-center justify-center">
+			<MCard
+				width="sm"
+				title={
+					<MHeading as="h1" context="card">
+						Sign in
+					</MHeading>
+				}
+				description="Sign in to your account"
+				size="lg"
+			>
+				<form action={signInAction}>
+					<MButton type="submit" className="w-full">
+						Sign in with Microsoft
+					</MButton>
+				</form>
+			</MCard>
+		</Container>
+	);
 }

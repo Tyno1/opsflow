@@ -4,26 +4,23 @@
 	"type": "module",
 	"private": true,
 	"exports": {
-		".": "./src/index.ts",
-		"./src/*": "./src/*",
-		"./validation": "./src/validation/index.ts",
+		".": "./src/generated/types.gen.ts",
+		"./validation": "./src/generated/zod.gen.ts",
 		"./openapi.yaml": {
 			"types": "./openapi.yaml.d.ts",
 			"default": "./src/openapi-yaml.ts"
 		}
 	},
 	"scripts": {
-		"generate": "openapi-typescript openapi.yaml -o src/generated/api.ts && openapi-to-zod",
-		"generate:zod": "openapi-to-zod",
+		"generate": "openapi-ts",
 		"check": "biome check .",
 		"check:fix": "biome check --write .",
 		"check-types": "npm run generate && tsc --noEmit"
 	},
 	"devDependencies": {
-		"@cerios/openapi-to-zod": "^1.7.0",
+		"@hey-api/openapi-ts": "0.99.0",
 		"@repo/typescript-config": "*",
 		"@types/node": "^22.15.3",
-		"openapi-typescript": "^7.13.0",
 		"typescript": "5.9.2"
 	},
 	"dependencies": {

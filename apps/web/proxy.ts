@@ -39,33 +39,33 @@ export default auth((req: NextAuthRequest, _event: NextFetchEvent) => {
 		return NextResponse.redirect(new URL(SIGN_IN_PATH, req.url));
 	}
 
-	// if (user.needsOnboarding || user.status === "PENDING_ONBOARDING") {
-	// 	if (!matchesPath(pathname, ONBOARDING_PATH)) {
-	// 		return NextResponse.redirect(new URL(ONBOARDING_PATH, req.url));
-	// 	}
+	if (user.needsOnboarding || user.status === "PENDING_ONBOARDING") {
+		if (!matchesPath(pathname, ONBOARDING_PATH)) {
+			return NextResponse.redirect(new URL(ONBOARDING_PATH, req.url));
+		}
 
-	// 	return NextResponse.next();
-	// }
+		return NextResponse.next();
+	}
 
-	// if (user.status === "PENDING_APPROVAL") {
-	// 	if (!matchesPath(pathname, PENDING_APPROVAL_PATH)) {
-	// 		return NextResponse.redirect(new URL(PENDING_APPROVAL_PATH, req.url));
-	// 	}
+	if (user.status === "PENDING_APPROVAL") {
+		if (!matchesPath(pathname, PENDING_APPROVAL_PATH)) {
+			return NextResponse.redirect(new URL(PENDING_APPROVAL_PATH, req.url));
+		}
 
-	// 	return NextResponse.next();
-	// }
+		return NextResponse.next();
+	}
 
-	// if (user.status === "DEACTIVATED") {
-	// 	return NextResponse.redirect(new URL(SIGN_IN_PATH, req.url));
-	// }
+	if (user.status === "DEACTIVATED") {
+		return NextResponse.redirect(new URL(SIGN_IN_PATH, req.url));
+	}
 
-	// const rule = ROUTE_ACCESS_RULES.find((entry) =>
-	// 	matchesPath(pathname, entry.pathPrefix),
-	// );
+	const rule = ROUTE_ACCESS_RULES.find((entry) =>
+		matchesPath(pathname, entry.pathPrefix),
+	);
 
-	// if (rule && (!user.role || !rule.roles.includes(user.role))) {
-	// 	return NextResponse.redirect(new URL(DEFAULT_AUTHENTICATED_PATH, req.url));
-	// }
+	if (rule && (!user.role || !rule.roles.includes(user.role))) {
+		return NextResponse.redirect(new URL(DEFAULT_AUTHENTICATED_PATH, req.url));
+	}
 
 	return NextResponse.next();
 });

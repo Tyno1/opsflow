@@ -1,14 +1,10 @@
 import "dotenv/config";
 import cors from "cors";
-import express, {
-	type NextFunction,
-	type Request,
-	type Response,
-} from "express";
+import express from "express";
 import { httpLogger, logger } from "./helpers/pino-logger.js";
 import organizationRoutes from "./routes/organizationRoutes.js";
 import sessionRoutes from "./routes/sessionRoutes.js";
-import { sendApiError } from "./utils/apiError.js";
+import { errorHandler } from "./utils/apiError.js";
 
 const app = express();
 const port = Number(process.env.PORT ?? 4000);
@@ -33,18 +29,12 @@ app.use(cors(corsOptions));
 app.use("/v1", sessionRoutes);
 app.use("/v1/organizations", organizationRoutes);
 
-app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
-	if (res.headersSent) {
-		next(err);
-		return;
-	}
-
-	sendApiError(res, err);
-});
-
 app.get("/v1/health", (_req, res) => {
 	res.json({ status: "ok" satisfies "ok" });
 });
+
+// Must be registered last.
+app.use(errorHandler);
 
 app.listen(port, () => {
 	logger.info(`Backend listening on http://localhost:${port}`);

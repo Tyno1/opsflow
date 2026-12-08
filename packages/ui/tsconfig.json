@@ -1,10 +1,10 @@
 {
 	"extends": "@repo/typescript-config/react-library.json",
 	"compilerOptions": {
-		"baseUrl": ".",
 		"paths": {
 			"@repo/ui/*": ["./src/*"]
 		},
+		"rootDir": ".",
 		"outDir": "dist",
 		"strictNullChecks": true,
 		"module": "ESNext",
