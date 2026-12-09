@@ -5,7 +5,6 @@ import {
 	isPublicPath,
 	matchesPath,
 	ONBOARDING_PATH,
-	PENDING_APPROVAL_PATH,
 	SIGN_IN_PATH,
 } from "./route-access";
 
@@ -58,15 +57,6 @@ describe("defaultPathForUser", () => {
 				status: "PENDING_ONBOARDING",
 			} as Parameters<typeof defaultPathForUser>[0]),
 		).toBe(ONBOARDING_PATH);
-	});
-
-	it("sends pending approval users to the pending page", () => {
-		expect(
-			defaultPathForUser({
-				needsOnboarding: false,
-				status: "PENDING_APPROVAL",
-			} as Parameters<typeof defaultPathForUser>[0]),
-		).toBe(PENDING_APPROVAL_PATH);
 	});
 
 	it("defaults authenticated users to the dashboard", () => {

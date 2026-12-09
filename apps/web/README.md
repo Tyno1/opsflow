@@ -47,7 +47,7 @@ Create `.env` in this directory.
 
 1. The user signs in at `/auth/sign-in` with Microsoft Entra ID, through Auth.js (`lib/auth.ts`).
 2. After sign-in, `lib/api/sync-app-session.ts` calls `POST /auth/session` on the API with the ID token. The API creates or loads the user and returns their status and organization.
-3. `proxy.ts` routes users by status: `/onboarding` for new users, `/pending-approval` while awaiting approval, back to sign-in if deactivated, and `/dashboard` otherwise. Role-based route access lives in `lib/rbac`.
+3. `proxy.ts` routes users by status: `/onboarding` for new users (no organization yet), back to sign-in if deactivated, and `/dashboard` otherwise. Every organization uses the same address; the organization always comes from the signed-in user. Role-based route access lives in `lib/rbac`.
 
 The full flow, including what isn't built yet, is in [docs/auth-flow.md](../../docs/auth-flow.md).
 

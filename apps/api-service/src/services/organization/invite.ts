@@ -17,9 +17,8 @@ const INVITE_TTL_DAYS = 7;
  */
 const INVITABLE_ROLES: ReadonlySet<Role> = new Set([
 	"ADMIN",
-	"AGENT",
+	"SPECIALIST",
 	"REQUESTER",
-	"VENDOR",
 ]);
 
 async function requireInviteAdmin(claims: EntraIdClaims) {

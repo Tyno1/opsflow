@@ -4,9 +4,13 @@ export type ClientOptions = {
     baseUrl: 'https://api.yourapp.com/v1' | 'http://localhost:4000/v1' | (string & {});
 };
 
-export type Role = 'OWNER' | 'ADMIN' | 'AGENT' | 'REQUESTER' | 'VENDOR';
+/**
+ * An organization-scoped role. OWNER is obtained in exactly two ways: creating the organization (POST /organizations/bootstrap), or being promoted by an existing OWNER (PATCH /users/{userId}). It is never granted by invite (ROLE_NOT_INVITABLE), and an ADMIN cannot grant it (ROLE_NOT_ASSIGNABLE). An organization may have several Owners and always keeps at least one ACTIVE OWNER (LAST_OWNER).
+ *
+ */
+export type Role = 'OWNER' | 'ADMIN' | 'SPECIALIST' | 'REQUESTER';
 
-export type UserStatus = 'PENDING_ONBOARDING' | 'ACTIVE' | 'PENDING_APPROVAL' | 'DEACTIVATED';
+export type UserStatus = 'PENDING_ONBOARDING' | 'ACTIVE' | 'DEACTIVATED';
 
 export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'WAITING_ON_REQUESTER' | 'RESOLVED' | 'CLOSED';
 
@@ -41,24 +45,16 @@ export type Invite = {
     acceptedAt: string | null;
 };
 
-export type CreateAuthSessionRequest = {
-    /**
-     * Present when the frontend is on a company-specific URL. If omitted, there is no automatic fallback — resolution proceeds straight to the bootstrap step (see the resolution-order comment above this path).
-     *
-     */
-    organizationSubdomain?: string;
-};
-
 export type CreateOrganizationBootstrapRequest = {
     /**
      * The organization's real name, typed by the user, never inferred.
      */
     name: string;
     /**
-     * URL-safe slug the user picks for their org's subdomain, checked for availability. Never derived automatically from the user's personal name or email address.
+     * A short, unique name the user picks for the organization (e.g. "acme"): lowercase letters, digits and hyphens, not starting or ending with a hyphen. Checked for availability. Never derived automatically from the user's personal name or email address.
      *
      */
-    subdomain: string;
+    handle: string;
 };
 
 export type CreateOrganizationInviteRequest = {
@@ -69,12 +65,6 @@ export type CreateOrganizationInviteRequest = {
 export type UpdateOrganizationRequest = {
     name?: string;
     supportEmail?: string;
-};
-
-export type OrganizationPublicSummary = {
-    id: string;
-    name: string;
-    subdomain: string;
 };
 
 export type CreateOrganizationDomainRequest = {
@@ -131,7 +121,7 @@ export type UpdateTicketRequest = {
 export type CreateCommentRequest = {
     body: string;
     /**
-     * Visible only to agents/admins, hidden from requester
+     * Visible only to specialists/admins, hidden from requester
      */
     isInternalNote?: boolean;
 };
@@ -163,9 +153,9 @@ export type AnalyticsDepartmentMetrics = {
     avgResolutionTimeHours: number;
 };
 
-export type AnalyticsAgentMetrics = {
-    agentId: string;
-    agentName: string;
+export type AnalyticsSpecialistMetrics = {
+    specialistId: string;
+    specialistName: string;
     assignedCount: number;
     resolvedCount: number;
 };
@@ -179,7 +169,7 @@ export type AnalyticsOverview = {
         [key: string]: number;
     };
     ticketsByDepartment: Array<AnalyticsDepartmentMetrics>;
-    ticketsByAgent: Array<AnalyticsAgentMetrics>;
+    ticketsBySpecialist: Array<AnalyticsSpecialistMetrics>;
 };
 
 export type PaginatedNotifications = {
@@ -206,7 +196,7 @@ export type Notification = {
      * Deliberately narrow set for v1 — only events where the recipient likely wasn't watching live. Internal-note-created is surfaced in-app/dashboard only, not emailed, to avoid noise.
      *
      */
-    type: 'TICKET_STATUS_CHANGED' | 'TICKET_AGENT_REPLIED' | 'TICKET_ASSIGNED' | 'STAFF_INVITED';
+    type: 'TICKET_STATUS_CHANGED' | 'TICKET_SPECIALIST_REPLIED' | 'TICKET_ASSIGNED' | 'STAFF_INVITED';
     /**
      * Only channel implemented in v1; schema allows for future channels (SMS, push) without a breaking change
      */
@@ -265,10 +255,10 @@ export type Organization = {
     id: string;
     name: string;
     /**
-     * The URL-safe subdomain used to reach this organization's instance (e.g. "acme" for acme.yourapp.com), used to resolve org context on sign-in.
+     * A short, unique name for the organization (e.g. "acme"), chosen at creation. It is an identifier, not part of any URL: every organization uses the same app address, and organization context always comes from the signed-in user.
      *
      */
-    subdomain: string;
+    handle: string;
     /**
      * The org's internal IT/service-desk contact address. Used for display and as the Reply-To on outbound notification emails, so replies reach the org's own team even though the message is actually sent via our infrastructure.
      *
@@ -302,12 +292,12 @@ export type User = {
     name: string;
     email: string;
     /**
-     * Null when status is PENDING_APPROVAL (resolved to an org via subdomain but not yet approved) or PENDING_ONBOARDING (no org exists yet at all) — either way, no active permissions.
+     * Null only while status is PENDING_ONBOARDING (no organization yet), meaning no permissions.
      *
      */
     role: Role | null;
     /**
-     * PENDING_ONBOARDING: identity authenticated via Entra ID and a User row exists, but no Organization has been created or joined yet — organizationId and role are both null. Reached only via the bootstrap path of POST /auth/session, resolved by POST /organizations/bootstrap. ACTIVE: normal, has access per role. PENDING_APPROVAL: resolved to an org via subdomain, but not yet approved, role is null, organizationId is set. A bootstrap-path domain conflict does NOT produce this status — it's a hard 409 on POST /organizations/bootstrap instead (see that endpoint). DEACTIVATED: soft-removed via DELETE /users/{userId} — kept for referential integrity (ticket/comment history), no login access. There is no separate isActive flag; this single status field is authoritative.
+     * PENDING_ONBOARDING: identity authenticated via Entra ID and a User row exists, but no Organization has been created or joined yet — organizationId and role are both null. Reached only via the bootstrap path of POST /auth/session, resolved by POST /organizations/bootstrap. ACTIVE: normal, has access per role. DEACTIVATED: soft-removed via DELETE /users/{userId} — kept for referential integrity (ticket/comment history), no login access. There is no separate isActive flag; this single status field is authoritative.
      *
      */
     status: UserStatus;
@@ -334,7 +324,7 @@ export type CreateTicketRequest = {
     priority?: TicketPriority;
     type?: TicketType;
     /**
-     * Optional — a requester may pick a department directly, or leave it unset and let AI classification (see POST /ai/tickets/{ticketId}/classify) suggest one. category/ subcategory are not set at creation; they're assigned by AI classification or an agent afterward, since picking from a full category tree at submission time is poor UX for someone just trying to report a problem.
+     * Optional — a requester may pick a department directly, or leave it unset and let AI classification (see POST /ai/tickets/{ticketId}/classify) suggest one. category/ subcategory are not set at creation; they're assigned by AI classification or a specialist afterward, since picking from a full category tree at submission time is poor UX for someone just trying to report a problem.
      *
      */
     departmentId?: string | null;
@@ -529,7 +519,7 @@ export type PlatformUser = {
 };
 
 /**
- * An explicit, time-boxed, audited grant of a PlatformUser's access to one Organization's data. Elevated access is never standing/implicit — a platform user must open a session with a stated reason before touching any tenant's data, and the session is visible to that org's own Owner as a transparency measure (see GET /organizations/platform-access-log). This mirrors the least-privilege reasoning already used for PENDING_APPROVAL: don't grant more access than can currently be justified, and make the grant itself inspectable after the fact.
+ * An explicit, time-boxed, audited grant of a PlatformUser's access to one Organization's data. Elevated access is never standing/implicit — a platform user must open a session with a stated reason before touching any tenant's data, and the session is visible to that org's own Owner as a transparency measure (see GET /organizations/platform-access-log). Least privilege: don't grant more access than can currently be justified, and make the grant itself inspectable after the fact.
  *
  */
 export type PlatformAccessSession = {
@@ -565,7 +555,7 @@ export type UserIdParam = string;
 export type TicketIdParam = string;
 
 export type PostAuthSessionData = {
-    body?: CreateAuthSessionRequest;
+    body?: never;
     path?: never;
     query?: never;
     url: '/auth/session';
@@ -592,7 +582,7 @@ export type PostAuthSessionResponses = {
      */
     200: AuthResponse;
     /**
-     * New user provisioned: ACTIVE via invite, PENDING_APPROVAL via subdomain, or PENDING_ONBOARDING via bootstrap (no organization created yet — organization is null, needsOnboarding is true, see POST /organizations/bootstrap)
+     * New user provisioned: ACTIVE via invite, or PENDING_ONBOARDING (no organization yet — organization is null, needsOnboarding is true, see POST /organizations/bootstrap)
      *
      */
     201: AuthResponse;
@@ -640,7 +630,8 @@ export type PostOrganizationsBootstrapErrors = {
      */
     403: unknown;
     /**
-     * subdomain already taken, or the email's domain is already claimed by another organization
+     * The handle is already taken, or the email's domain is already claimed by another organization
+     *
      */
     409: unknown;
 };
@@ -693,31 +684,6 @@ export type PatchOrganizationsMeResponses = {
 };
 
 export type PatchOrganizationsMeResponse = PatchOrganizationsMeResponses[keyof PatchOrganizationsMeResponses];
-
-export type GetOrganizationsBySubdomainBySubdomainData = {
-    body?: never;
-    path: {
-        subdomain: string;
-    };
-    query?: never;
-    url: '/organizations/by-subdomain/{subdomain}';
-};
-
-export type GetOrganizationsBySubdomainBySubdomainErrors = {
-    /**
-     * No organization with that subdomain
-     */
-    404: unknown;
-};
-
-export type GetOrganizationsBySubdomainBySubdomainResponses = {
-    /**
-     * Organization found
-     */
-    200: OrganizationPublicSummary;
-};
-
-export type GetOrganizationsBySubdomainBySubdomainResponse = GetOrganizationsBySubdomainBySubdomainResponses[keyof GetOrganizationsBySubdomainBySubdomainResponses];
 
 export type GetOrganizationsDomainsData = {
     body?: never;
@@ -1175,7 +1141,7 @@ export type GetUsersData = {
         /**
          * Filter by user status
          */
-        status?: 'ACTIVE' | 'PENDING_APPROVAL' | 'DEACTIVATED';
+        status?: 'ACTIVE' | 'DEACTIVATED';
     };
     url: '/users';
 };
@@ -1200,10 +1166,17 @@ export type DeleteUsersByUserIdData = {
 
 export type DeleteUsersByUserIdErrors = {
     /**
-     * Insufficient permissions
+     * Insufficient permissions (caller is not an ACTIVE OWNER)
      */
-    403: unknown;
+    403: Error;
+    /**
+     * LAST_OWNER: the user is the organization's last ACTIVE OWNER
+     *
+     */
+    409: Error;
 };
+
+export type DeleteUsersByUserIdError = DeleteUsersByUserIdErrors[keyof DeleteUsersByUserIdErrors];
 
 export type DeleteUsersByUserIdResponses = {
     /**
@@ -1250,14 +1223,18 @@ export type PatchUsersByUserIdData = {
 
 export type PatchUsersByUserIdErrors = {
     /**
-     * Insufficient permissions
+     * Insufficient permissions (caller is not an ACTIVE OWNER or ADMIN of this organization), or ROLE_NOT_ASSIGNABLE (an ADMIN granting OWNER, or changing the role of an existing OWNER)
+     *
      */
-    403: unknown;
+    403: Error;
     /**
-     * User is not ACTIVE (e.g. still PENDING_APPROVAL or DEACTIVATED)
+     * User is not ACTIVE (e.g. DEACTIVATED), or LAST_OWNER (the change would leave the organization with no ACTIVE OWNER)
+     *
      */
-    409: unknown;
+    409: Error;
 };
+
+export type PatchUsersByUserIdError = PatchUsersByUserIdErrors[keyof PatchUsersByUserIdErrors];
 
 export type PatchUsersByUserIdResponses = {
     /**
@@ -1267,35 +1244,6 @@ export type PatchUsersByUserIdResponses = {
 };
 
 export type PatchUsersByUserIdResponse = PatchUsersByUserIdResponses[keyof PatchUsersByUserIdResponses];
-
-export type PostUsersByUserIdApproveData = {
-    body: SetUserRoleRequest;
-    path: {
-        userId: string;
-    };
-    query?: never;
-    url: '/users/{userId}/approve';
-};
-
-export type PostUsersByUserIdApproveErrors = {
-    /**
-     * Insufficient permissions
-     */
-    403: unknown;
-    /**
-     * User is not in PENDING_APPROVAL status
-     */
-    409: unknown;
-};
-
-export type PostUsersByUserIdApproveResponses = {
-    /**
-     * User approved and activated
-     */
-    200: User;
-};
-
-export type PostUsersByUserIdApproveResponse = PostUsersByUserIdApproveResponses[keyof PostUsersByUserIdApproveResponses];
 
 export type GetTicketsData = {
     body?: never;

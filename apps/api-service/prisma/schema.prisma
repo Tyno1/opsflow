@@ -14,15 +14,13 @@ datasource db {
 enum Role {
   OWNER
   ADMIN
-  AGENT
+  SPECIALIST
   REQUESTER
-  VENDOR
 }
 
 enum UserStatus {
   PENDING_ONBOARDING
   ACTIVE
-  PENDING_APPROVAL
   DEACTIVATED
 }
 
@@ -73,7 +71,7 @@ enum InviteStatus {
 
 enum NotificationType {
   TICKET_STATUS_CHANGED
-  TICKET_AGENT_REPLIED
+  TICKET_SPECIALIST_REPLIED
   TICKET_ASSIGNED
   STAFF_INVITED
 }
@@ -105,7 +103,7 @@ enum ClassificationSource {
 model Organization {
   id           String   @id @default(uuid()) @db.Uuid
   name         String
-  subdomain    String   @unique
+  handle       String   @unique
   supportEmail String
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt

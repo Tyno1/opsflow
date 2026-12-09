@@ -4,6 +4,12 @@ How a person gets from "Sign in" to a working session, across the web app and th
 
 The API rules (which branch wins, and why) are defined in the contract: see `POST /auth/session` and `POST /organizations/bootstrap` in [`packages/dtos/openapi.yaml`](../packages/dtos/openapi.yaml), or in the docs app at `http://localhost:3001/docs`. For the original product intent, see [PRD.md](./PRD.md) §3 and §5.
 
+## One address for every organization
+
+Everyone signs in at the same address (`app.opsflow.com`; locally `localhost:3000`). The URL never says which organization someone belongs to. After sign-in, the API loads the person's user record, and **every request is scoped to that record's `organizationId`**. Two people from different companies use the same pages and see only their own organization's data. The organization's `handle` (e.g. `acme`) is a unique identifier, not part of any address.
+
+Joining an existing organization is **invite-only**. Someone who signs in without an invite can only create a new organization.
+
 ## The journey
 
 ```mermaid
@@ -39,23 +45,20 @@ flowchart TD
     E -- yes --> D{status}
     D -- DEACTIVATED --> X[403 ACCOUNT_DEACTIVATED]
     D -- PENDING_ONBOARDING --> O1[200, needsOnboarding: true]
-    D -- ACTIVE / PENDING_APPROVAL --> R[200, user + organization]
+    D -- ACTIVE --> R[200, user + organization]
     E -- no --> I{Unexpired PENDING<br/>invite for this email?}
     I -- yes --> IA[201: ACTIVE, invited role<br/>invite marked ACCEPTED]
-    I -- no --> SD{organizationSubdomain<br/>in request body?}
-    SD -- yes, org found --> PA[201: PENDING_APPROVAL<br/>role null]
-    SD -- yes, no such org --> NF[404]
-    SD -- no --> PO[201: PENDING_ONBOARDING<br/>no organization]
+    I -- no --> PO[201: PENDING_ONBOARDING<br/>no organization]
 ```
 
 New users are created on their first call, so every signed-in person has a database row from the start, even before they belong to an org.
 
 ## Creating an organization (bootstrap)
 
-A `PENDING_ONBOARDING` user creates their org with `POST /v1/organizations/bootstrap { name, subdomain }` ([`services/organization/bootstrap.ts`](../apps/api-service/src/services/organization/bootstrap.ts)):
+A `PENDING_ONBOARDING` user creates their org with `POST /v1/organizations/bootstrap { name, handle }` ([`services/organization/bootstrap.ts`](../apps/api-service/src/services/organization/bootstrap.ts)):
 
 1. The caller must be `PENDING_ONBOARDING`; anyone else gets **403**.
-2. A taken subdomain returns **409**.
+2. The handle must be 3–40 lowercase letters, digits or hyphens (otherwise **400**), and a taken handle returns **409**.
 3. In one transaction, the API:
    - creates the organization
    - registers the owner's email domain as an **unverified** `OrganizationDomain`, unless it's a free provider such as gmail.com
@@ -68,18 +71,15 @@ The response has the same shape as `/auth/session`, with `needsOnboarding: false
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING_ONBOARDING: first sign-in, no invite, no subdomain
+    [*] --> PENDING_ONBOARDING: first sign-in, no invite
     [*] --> ACTIVE: first sign-in with an invite
-    [*] --> PENDING_APPROVAL: first sign-in with a subdomain
     PENDING_ONBOARDING --> ACTIVE: bootstrap, becomes OWNER
-    PENDING_APPROVAL --> ACTIVE: approve (not built yet)
     ACTIVE --> DEACTIVATED: deactivate (not built yet)
 ```
 
 | Status | organizationId | role | Can do |
 |---|---|---|---|
 | `PENDING_ONBOARDING` | null | null | create an org (bootstrap) |
-| `PENDING_APPROVAL` | set | null | nothing; waits for an Admin/Owner |
 | `ACTIVE` | set | set | everything their role allows |
 | `DEACTIVATED` | set | kept | nothing; `/auth/session` returns 403 |
 
@@ -92,9 +92,15 @@ Rules live in [`proxy.ts`](../apps/web/proxy.ts) and [`lib/rbac/route-access.ts`
 | Not signed in, on a protected page | `/auth/sign-in` |
 | Signed in, on a public page (`/`, sign-in, …) | that user's home page (below) |
 | `PENDING_ONBOARDING` or `needsOnboarding` | `/onboarding` |
-| `PENDING_APPROVAL` | `/pending-approval` |
 | `DEACTIVATED` | `/auth/sign-in` |
 | `ACTIVE` | `/dashboard`, then role rules: `/admin` needs OWNER or ADMIN |
+
+## How someone becomes an Owner
+
+- **Creating an organization** (bootstrap): the creator becomes its first OWNER. This is the only path built so far.
+- **Promotion by an existing Owner** (`PATCH /users/{userId}`, not built yet). Only an OWNER can grant OWNER, or change an Owner's role.
+- **Never** by invite (403 `ROLE_NOT_INVITABLE`), and an Admin can't grant it (403 `ROLE_NOT_ASSIGNABLE`).
+- An organization can have several Owners but always keeps at least one ACTIVE Owner. Demoting or deactivating the last one returns 409 `LAST_OWNER`.
 
 ## Invites
 
@@ -107,12 +113,11 @@ An Owner or Admin with `ACTIVE` status creates an invite (`POST /v1/organization
 
 **Missing pieces**
 - **No onboarding form.** `/onboarding` is a placeholder page, so nothing in the web app calls `POST /organizations/bootstrap` yet.
-- **No approval.** `POST /users/{userId}/approve` isn't implemented, so a `PENDING_APPROVAL` user can't be approved.
-- **Subdomain join can't happen from the web app.** It never sends `organizationSubdomain`, so the `PENDING_APPROVAL` path can't be reached from the UI.
+- **No session update after bootstrap.** After creating the org, the web session still says `PENDING_ONBOARDING` until the next sign-in. The onboarding form should pass the bootstrap response to Auth.js `update()`.
 - **Spec routes not built:** `GET /auth/me`, the user management routes, and the API-side guard that limits `PENDING_ONBOARDING` users to bootstrap and `/auth/me`.
 
 **Known gaps**
-- **The session is only synced at sign-in.** A status change (approved, bootstrapped, deactivated) doesn't reach the web session until the person signs in again.
+- **The session is only synced at sign-in.** A status or role change (bootstrapped, promoted, deactivated) doesn't reach the web session until the person signs in again.
 - **Any sync failure looks like onboarding.**
   - In `lib/auth.ts`, if `/auth/session` fails for any reason (API down, 403 deactivated, …), the session is marked `PENDING_ONBOARDING`.
   - A deactivated user is therefore sent to `/onboarding` instead of being blocked.

@@ -25,7 +25,7 @@ export const userPublicSelect = {
 export const organizationPublicSelect = {
 	id: true,
 	name: true,
-	subdomain: true,
+	handle: true,
 	supportEmail: true,
 	createdAt: true,
 	updatedAt: true,

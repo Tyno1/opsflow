@@ -19,8 +19,8 @@ drift apart. Configuration: [`openapi-ts.config.ts`](./openapi-ts.config.ts).
 // Types: models and per-endpoint request/response types
 import type { User, Role, PostAuthSessionResponse } from "@repo/dtos";
 
-// Zod: models (zUser) and per-endpoint schemas (zPostAuthSessionBody, zGetOrganizationsInvitesQuery, …)
-import { zPostAuthSessionBody } from "@repo/dtos/validation";
+// Zod: models (zUser) and per-endpoint schemas (zPostOrganizationsInvitesBody, zGetOrganizationsInvitesQuery, …)
+import { zPostOrganizationsInvitesBody } from "@repo/dtos/validation";
 ```
 
 ## Generate

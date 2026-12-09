@@ -1,4 +1,3 @@
-import type { CreateAuthSessionRequest } from "@repo/dtos";
 import {
 	organizationPublicSelect,
 	type PublicOrganization,
@@ -80,27 +79,6 @@ async function provisionFromInvite(
 	return buildAuthSessionResult(201, user, organization);
 }
 
-async function provisionPendingApproval(
-	claims: EntraIdClaims,
-	organizationId: string,
-): Promise<AuthSessionResult> {
-	const user = await prisma.user.create({
-		data: {
-			identityProvider: "ENTRA_ID",
-			externalId: claims.oid,
-			email: claims.email,
-			name: claims.name,
-			role: null,
-			organizationId,
-			status: "PENDING_APPROVAL",
-		},
-		select: userPublicSelect,
-	});
-
-	const organization = await loadOrganization(organizationId);
-	return buildAuthSessionResult(201, user, organization);
-}
-
 async function provisionPendingOnboarding(
 	claims: EntraIdClaims,
 ): Promise<AuthSessionResult> {
@@ -122,7 +100,6 @@ async function provisionPendingOnboarding(
 
 async function provisionAuthSession(
 	claims: EntraIdClaims,
-	input: CreateAuthSessionRequest = {},
 ): Promise<AuthSessionResult> {
 	const existingUser = await findExistingUser(claims.oid);
 	if (existingUser) {
@@ -158,20 +135,6 @@ async function provisionAuthSession(
 	});
 	if (invite) {
 		return provisionFromInvite(claims, invite);
-	}
-
-	if (input.organizationSubdomain) {
-		const organization = await prisma.organization.findUnique({
-			where: { subdomain: input.organizationSubdomain },
-		});
-		if (!organization) {
-			throw apiError(
-				404,
-				`No organization with subdomain: ${input.organizationSubdomain}`,
-			);
-		}
-
-		return provisionPendingApproval(claims, organization.id);
 	}
 
 	return provisionPendingOnboarding(claims);

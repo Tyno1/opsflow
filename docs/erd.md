@@ -2,7 +2,7 @@
 
 Data model for the API defined in `packages/dtos/openapi.yaml`. Key
 shapes: organizations as the tenant boundary; users with an
-Entra ID identity, a role (Owner, Admin, Agent, Requester, Vendor) and
+Entra ID identity, a role (Owner, Admin, Specialist, Requester) and
 a status lifecycle; invites as the main way into an org; an
 ITIL-aligned ticket taxonomy (Department → Category → Subcategory, plus
 `TicketType`); and a platform-level super user (`PlatformUser` +
@@ -50,7 +50,7 @@ erDiagram
     ORGANIZATION {
         uuid id PK
         text name
-        text subdomain
+        text handle "unique, e.g. acme"
         text supportEmail
         timestamp createdAt
         timestamp updatedAt
@@ -63,8 +63,8 @@ erDiagram
         text externalId
         text name
         text email
-        text role "nullable: OWNER, ADMIN, AGENT, REQUESTER, VENDOR"
-        text status "PENDING_ONBOARDING, PENDING_APPROVAL, ACTIVE, DEACTIVATED"
+        text role "nullable: OWNER, ADMIN, SPECIALIST, REQUESTER"
+        text status "PENDING_ONBOARDING, ACTIVE, DEACTIVATED"
         timestamp createdAt
     }
 
@@ -237,14 +237,19 @@ second one's automatic domain registration hits this constraint
 instead of silently creating a duplicate organization. The second
 person gets a **409** and is told to ask a colleague for an invite;
 they are not silently joined to an org they didn't ask for, since they
-explicitly typed a different name and subdomain. Free email providers
+explicitly typed a different name and handle. Free email providers
 (gmail.com etc.) are never registered, so unrelated people sharing a
 provider never collide. Domains are not used to sign anyone in; the
 `verified` flag and `verificationToken` support an optional DNS-TXT
 check reserved for future use.
 
+**`Organization.handle` is an identifier, not an address.** Every
+organization uses the same app URL; the organization for a request is
+always the signed-in user's `organizationId`. The handle is a short,
+unique name chosen at creation.
+
 **`User.organizationId` is null only while `PENDING_ONBOARDING`.** A
-first sign-in with no invite and no subdomain creates the User row
+first sign-in with no invite creates the User row
 immediately, without an org, so every authenticated session is backed
 by a real row. `POST /organizations/bootstrap` then creates the org and
 sets `organizationId`, `role: OWNER` and `status: ACTIVE` in one
@@ -300,10 +305,9 @@ full history of how that classification was set, including whether AI
 proposed it (`source: AI`) or a human overrode it (`source: MANUAL`).
 Both pairs follow the same pattern deliberately.
 
-**Vendor is in the role enum but has no distinct schema shape.** A
-`User` with `role: VENDOR` is structurally identical to any other user
-row — the restriction to "only tickets they're explicitly attached to"
-is an application-layer permission rule (checked against
-`TicketAssignment` or a future Vendor-ticket linking mechanism), not a
-separate table. This keeps Vendor cheap to add later without a schema
-change, consistent with it being explicitly low-priority/stretch scope.
+**Roles are a single enum on `User`, scoped by `organizationId`.** A
+role is meaningful only together with the user's organization: an
+`ADMIN` is an admin of that one org. What a role may do is enforced in
+the API; the schema only stores it. Which team a `SPECIALIST` belongs
+to is not yet modelled: "sees their team's tickets" will need a
+specialist ↔ department membership table.

@@ -2,18 +2,20 @@
 
 import * as z from 'zod';
 
+/**
+ * An organization-scoped role. OWNER is obtained in exactly two ways: creating the organization (POST /organizations/bootstrap), or being promoted by an existing OWNER (PATCH /users/{userId}). It is never granted by invite (ROLE_NOT_INVITABLE), and an ADMIN cannot grant it (ROLE_NOT_ASSIGNABLE). An organization may have several Owners and always keeps at least one ACTIVE OWNER (LAST_OWNER).
+ *
+ */
 export const zRole = z.enum([
     'OWNER',
     'ADMIN',
-    'AGENT',
-    'REQUESTER',
-    'VENDOR'
+    'SPECIALIST',
+    'REQUESTER'
 ]);
 
 export const zUserStatus = z.enum([
     'PENDING_ONBOARDING',
     'ACTIVE',
-    'PENDING_APPROVAL',
     'DEACTIVATED'
 ]);
 
@@ -64,13 +66,9 @@ export const zInvite = z.strictObject({
     acceptedAt: z.iso.datetime().nullable()
 });
 
-export const zCreateAuthSessionRequest = z.strictObject({
-    organizationSubdomain: z.string().optional()
-});
-
 export const zCreateOrganizationBootstrapRequest = z.strictObject({
     name: z.string(),
-    subdomain: z.string()
+    handle: z.string().min(3).max(40).regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/)
 });
 
 export const zCreateOrganizationInviteRequest = z.strictObject({
@@ -81,12 +79,6 @@ export const zCreateOrganizationInviteRequest = z.strictObject({
 export const zUpdateOrganizationRequest = z.strictObject({
     name: z.string().optional(),
     supportEmail: z.string().optional()
-});
-
-export const zOrganizationPublicSummary = z.strictObject({
-    id: z.uuid(),
-    name: z.string(),
-    subdomain: z.string()
 });
 
 export const zCreateOrganizationDomainRequest = z.strictObject({
@@ -173,9 +165,9 @@ export const zAnalyticsDepartmentMetrics = z.strictObject({
     avgResolutionTimeHours: z.number()
 });
 
-export const zAnalyticsAgentMetrics = z.strictObject({
-    agentId: z.uuid(),
-    agentName: z.string(),
+export const zAnalyticsSpecialistMetrics = z.strictObject({
+    specialistId: z.uuid(),
+    specialistName: z.string(),
     assignedCount: z.int(),
     resolvedCount: z.int()
 });
@@ -187,7 +179,7 @@ export const zAnalyticsOverview = z.strictObject({
     avgFirstResponseTimeMinutes: z.number(),
     ticketsByStatus: z.record(z.string(), z.int()),
     ticketsByDepartment: z.array(zAnalyticsDepartmentMetrics),
-    ticketsByAgent: z.array(zAnalyticsAgentMetrics)
+    ticketsBySpecialist: z.array(zAnalyticsSpecialistMetrics)
 });
 
 export const zCreatePlatformAccessSessionRequest = z.strictObject({
@@ -205,7 +197,7 @@ export const zNotification = z.strictObject({
     organizationId: z.uuid(),
     type: z.enum([
         'TICKET_STATUS_CHANGED',
-        'TICKET_AGENT_REPLIED',
+        'TICKET_SPECIALIST_REPLIED',
         'TICKET_ASSIGNED',
         'STAFF_INVITED'
     ]),
@@ -245,7 +237,7 @@ export const zOrganizationDomain = z.strictObject({
 export const zOrganization = z.strictObject({
     id: z.uuid(),
     name: z.string(),
-    subdomain: z.string(),
+    handle: z.string(),
     supportEmail: z.string(),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime()
@@ -463,7 +455,7 @@ export const zPlatformUser = z.strictObject({
 });
 
 /**
- * An explicit, time-boxed, audited grant of a PlatformUser's access to one Organization's data. Elevated access is never standing/implicit — a platform user must open a session with a stated reason before touching any tenant's data, and the session is visible to that org's own Owner as a transparency measure (see GET /organizations/platform-access-log). This mirrors the least-privilege reasoning already used for PENDING_APPROVAL: don't grant more access than can currently be justified, and make the grant itself inspectable after the fact.
+ * An explicit, time-boxed, audited grant of a PlatformUser's access to one Organization's data. Elevated access is never standing/implicit — a platform user must open a session with a stated reason before touching any tenant's data, and the session is visible to that org's own Owner as a transparency measure (see GET /organizations/platform-access-log). Least privilege: don't grant more access than can currently be justified, and make the grant itself inspectable after the fact.
  *
  */
 export const zPlatformAccessSession = z.strictObject({
@@ -495,8 +487,6 @@ export const zUserIdParam = z.uuid();
 
 export const zTicketIdParam = z.uuid();
 
-export const zPostAuthSessionBody = zCreateAuthSessionRequest;
-
 /**
  * Existing user synced, application session returned. If status is PENDING_ONBOARDING, organization is null and needsOnboarding is true.
  *
@@ -527,15 +517,6 @@ export const zPatchOrganizationsMeBody = zUpdateOrganizationRequest;
  * Updated organization
  */
 export const zPatchOrganizationsMeResponse = zOrganization;
-
-export const zGetOrganizationsBySubdomainBySubdomainPath = z.strictObject({
-    subdomain: z.string()
-});
-
-/**
- * Organization found
- */
-export const zGetOrganizationsBySubdomainBySubdomainResponse = zOrganizationPublicSummary;
 
 /**
  * List of claimed domains
@@ -702,11 +683,7 @@ export const zGetUsersQuery = z.strictObject({
     page: z.int().optional().default(1),
     limit: z.int().lte(100).optional().default(20),
     role: zRole.optional(),
-    status: z.enum([
-        'ACTIVE',
-        'PENDING_APPROVAL',
-        'DEACTIVATED'
-    ]).optional()
+    status: z.enum(['ACTIVE', 'DEACTIVATED']).optional()
 });
 
 /**
@@ -742,17 +719,6 @@ export const zPatchUsersByUserIdPath = z.strictObject({
  * Updated user
  */
 export const zPatchUsersByUserIdResponse = zUser;
-
-export const zPostUsersByUserIdApproveBody = zSetUserRoleRequest;
-
-export const zPostUsersByUserIdApprovePath = z.strictObject({
-    userId: z.uuid()
-});
-
-/**
- * User approved and activated
- */
-export const zPostUsersByUserIdApproveResponse = zUser;
 
 export const zGetTicketsQuery = z.strictObject({
     page: z.int().optional().default(1),

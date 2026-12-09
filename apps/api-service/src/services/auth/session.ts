@@ -46,10 +46,7 @@ async function verifyEntraIdToken(idToken: string): Promise<JWTPayload> {
 	return payload;
 }
 
-async function syncSession(
-	idToken: string,
-	_organizationSubdomain?: string,
-): Promise<EntraIdClaims> {
+async function syncSession(idToken: string): Promise<EntraIdClaims> {
 	return parseEntraIdClaims(await verifyEntraIdToken(idToken));
 }
 

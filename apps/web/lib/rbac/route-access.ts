@@ -3,7 +3,6 @@ import type { Session } from "next-auth";
 
 export const SIGN_IN_PATH = "/auth/sign-in";
 export const ONBOARDING_PATH = "/onboarding";
-export const PENDING_APPROVAL_PATH = "/pending-approval";
 export const DEFAULT_AUTHENTICATED_PATH = "/dashboard";
 
 export const PUBLIC_PATHS = [
@@ -26,11 +25,11 @@ export const ROUTE_ACCESS_RULES: RouteAccessRule[] = [
   },
   {
     pathPrefix: "/tickets",
-    roles: ["OWNER", "ADMIN", "AGENT", "REQUESTER", "VENDOR"],
+    roles: ["OWNER", "ADMIN", "SPECIALIST", "REQUESTER"],
   },
   {
     pathPrefix: "/dashboard",
-    roles: ["OWNER", "ADMIN", "AGENT", "REQUESTER", "VENDOR"],
+    roles: ["OWNER", "ADMIN", "SPECIALIST", "REQUESTER"],
   },
 ];
 
@@ -47,10 +46,6 @@ export function isPublicPath(pathname: string): boolean {
 export function defaultPathForUser(user: Session["user"]) {
   if (user.needsOnboarding || user.status === "PENDING_ONBOARDING") {
     return ONBOARDING_PATH;
-  }
-
-  if (user.status === "PENDING_APPROVAL") {
-    return PENDING_APPROVAL_PATH;
   }
 
   return DEFAULT_AUTHENTICATED_PATH;
