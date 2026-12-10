@@ -19,12 +19,6 @@ export const tickets = [
 	},
 ];
 
-export const statusClassName = {
-	open: "bg-primary",
-	waiting: "bg-status-waiting",
-	resolved: "bg-primary-hot",
-} as const;
-
 export const steps = [
 	{
 		step: "01",

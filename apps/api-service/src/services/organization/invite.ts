@@ -75,7 +75,7 @@ async function listOrganizationInvites(
 	});
 }
 
-async function deleteOrganizationInvite(
+async function revokeOrganizationInvite(
 	actor: Actor,
 	inviteId: string,
 ): Promise<void> {
@@ -109,6 +109,6 @@ async function deleteOrganizationInvite(
 
 export {
 	createOrganizationInvite,
-	deleteOrganizationInvite,
 	listOrganizationInvites,
+	revokeOrganizationInvite,
 };

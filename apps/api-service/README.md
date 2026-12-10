@@ -80,7 +80,9 @@ src/
 │   └── requireMember.ts  # loads the ACTIVE member + role, sets req.actor (what)
 ├── controllers/          # validate input, call a service, send the response
 ├── services/             # business logic and Prisma queries
-├── db/public-selects.ts  # Prisma selects that match the contract models
+├── db/
+│   ├── public-selects.ts # Prisma selects that match the contract models
+│   └── identity.ts       # byEntraIdentity(oid): find a user by their Entra ID
 └── utils/
     ├── apiError.ts       # ApiError, apiError(), errorHandler
     └── sendJson.ts       # typed response helper with dev-time contract check
@@ -94,13 +96,13 @@ Request types and schemas come from `@repo/dtos`, which is generated from the sp
 
 ```ts
 router.use(authenticate);
-router.post("/invites", requireMember("OWNER", "ADMIN"), createOrganisationInvite);
+router.post("/invites", requireMember("OWNER", "ADMIN"), createInvite);
 ```
 
 **Controllers** validate with the generated Zod schema and respond with `sendJson`. They have no `try/catch`: Express 5 forwards errors from async handlers to `errorHandler`. They read the caller with `getAuthorizedMember(req)` (or `getVerifiedClaims(req)` on routes without `requireMember`).
 
 ```ts
-export async function createOrganisationInvite(req: Request, res: Response) {
+export async function createInvite(req: Request, res: Response) {
 	const body = zPostOrganizationsInvitesBody.parse(req.body);
 	const invite = await createOrganizationInvite(getAuthorizedMember(req), body);
 	sendJson(res, 201, zPostOrganizationsInvitesResponse, invite);

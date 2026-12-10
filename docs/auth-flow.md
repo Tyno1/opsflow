@@ -24,24 +24,24 @@ sequenceDiagram
     E-->>W: ID token, access token, refresh token
     W->>A: POST /v1/auth/session (Bearer access token)
     A->>A: verify token (jose), then resolve the user
-    A-->>W: { user, organization, needsOnboarding }
+    A-->>W: { user, organization }
     W->>W: store status, role, org in the session cookie (JWT)
     W-->>U: proxy.ts redirects by status
 ```
 
 1. **Sign in.** `/auth/sign-in` starts the Entra ID (CIAM) sign-in through Auth.js ([`apps/web/lib/auth.ts`](../apps/web/lib/auth.ts)).
-2. **Sync with the API.** In the Auth.js `jwt` callback, the web app sends its API token (see [Tokens](#tokens)) to `POST /v1/auth/session` ([`sync-app-session.ts`](../apps/web/lib/api/sync-app-session.ts)). This happens at sign-in, each time the token is refreshed, and whenever the app calls Auth.js `update()`.
+2. **Sync with the API.** In the Auth.js `jwt` callback, the web app sends its access token (see [Tokens](#tokens)) to `POST /v1/auth/session`, through `callApi` in [`lib/api/client.ts`](../apps/web/lib/api/client.ts). This happens at sign-in, each time the token is refreshed, and whenever the app calls Auth.js `update()`.
 3. **The API resolves the user.**
    - The auth middleware verifies the token against the tenant's keys and pulls out `oid`, `email` and `name` ([`services/auth/session.ts`](../apps/api-service/src/services/auth/session.ts)).
    - [`provision.ts`](../apps/api-service/src/services/auth/provision.ts) then finds or creates the user (next section).
-4. **Store the result.** The web app copies `status`, `role`, `organizationId` and `needsOnboarding` into the Auth.js session.
+4. **Store the result.** The web app copies the user's `id`, `status`, `role` and `organizationId` into the Auth.js session. `PENDING_ONBOARDING` means the user must create an organization first.
 5. **Route by status.** On every request, [`proxy.ts`](../apps/web/proxy.ts) redirects according to the stored status (see [Where the web app sends each status](#where-the-web-app-sends-each-status)).
 
 ## Tokens
 
 The web server is the API's only caller. The browser never holds a token: tokens live in the encrypted Auth.js session cookie, and `session.user` carries none.
 
-**Which token is sent.** The web app requests the API scope (`AUTH_API_SCOPE`, `api://<client-id>/access`) at sign-in and sends the resulting **access token** ([`lib/api/api-token.ts`](../apps/web/lib/api/api-token.ts)). The ID token is only used by Auth.js to identify the user; it is never sent to the API.
+**Which token is sent.** The web app requests the API scope (`AUTH_API_SCOPE`, `api://<client-id>/access`) at sign-in and sends the resulting **access token** ([`lib/api/access-token.ts`](../apps/web/lib/api/access-token.ts)). The ID token is only used by Auth.js to identify the user; it is never sent to the API.
 
 **What the API checks** ([`services/auth/session.ts`](../apps/api-service/src/services/auth/session.ts)):
 - the signature, against the tenant's published keys
@@ -51,7 +51,7 @@ The web server is the API's only caller. The browser never holds a token: tokens
 
 **Refresh.**
 - Sign-in requests `offline_access`, so Entra returns a refresh token.
-- The session token stores `apiToken`, `refreshToken` and `expiresAt`, which comes from the token's own `exp`.
+- The session token stores `accessToken`, `refreshToken` and `expiresAt`. The expiry comes from Entra's token response (`expires_in`), not from decoding the token.
 - On each request, the `jwt` callback refreshes the token at the tenant's token endpoint when it is within a minute of expiry. It then re-syncs with `POST /auth/session`. This callback runs in `proxy.ts` on every page request, so the refreshed cookie is saved there.
 - If Entra refuses the refresh token, the session is marked `SessionExpired` and the person signs in again. On a network error or an Entra outage, the session is marked `SessionUnavailable` but keeps its tokens, so the next request tries again.
 
@@ -78,7 +78,7 @@ flowchart TD
     S([POST /auth/session]) --> E{User row exists?}
     E -- yes --> D{status}
     D -- DEACTIVATED --> X[403 ACCOUNT_DEACTIVATED]
-    D -- PENDING_ONBOARDING --> O1[200, needsOnboarding: true]
+    D -- PENDING_ONBOARDING --> O1[200, organization: null]
     D -- ACTIVE --> R[200, user + organization]
     E -- no --> I{Unexpired PENDING<br/>invite for this email?}
     I -- yes --> IA[201: ACTIVE, invited role<br/>invite marked ACCEPTED]
@@ -99,7 +99,7 @@ A `PENDING_ONBOARDING` user creates their org with `POST /v1/organizations/boots
    - updates the user to `role: OWNER`, `status: ACTIVE` and the new `organizationId`
 4. If a colleague registered the same company domain first, the unique constraint fires and the caller gets **409** and should ask that colleague for an invite. People are never silently joined to an org they didn't ask for.
 
-The response has the same shape as `/auth/session`, with `needsOnboarding: false`.
+The response has the same shape as `/auth/session`: the user, now `ACTIVE` `OWNER`, and the new organization.
 
 ## User status lifecycle
 
@@ -125,10 +125,10 @@ Rules live in [`proxy.ts`](../apps/web/proxy.ts) and [`lib/rbac/route-access.ts`
 |---|---|
 | Not signed in, on a protected page | `/auth/sign-in` |
 | Signed in, on a public page (`/`, sign-in, …) | that user's home page (below) |
-| `PENDING_ONBOARDING` or `needsOnboarding` | `/onboarding` |
-| `DEACTIVATED` | `/auth/sign-in` |
-| Session error (`AccountDeactivated`, `SessionExpired`, `SessionUnavailable`) | `/auth/sign-in?error=<error>`, which shows a message for it |
-| `ACTIVE` | `/dashboard`, then role rules: `/admin` needs OWNER or ADMIN |
+| Session error (`AccountDeactivated`, `SessionExpired`, `SessionUnavailable`) | `/auth/sign-in?error=<error>`, which shows a message for it; no other page is reachable |
+| `PENDING_ONBOARDING`, on any page other than onboarding | `/onboarding` |
+| `ACTIVE`, on `/onboarding` | `/dashboard` |
+| `ACTIVE`, on a page their role can't use (`/admin` needs OWNER or ADMIN) | `/dashboard` |
 
 ## How someone becomes an Owner
 

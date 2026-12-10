@@ -4,7 +4,7 @@ import { getVerifiedClaims } from "@/middleware/authenticate.js";
 import { provisionAuthSession } from "@/services/auth/provision.js";
 import { sendJson } from "@/utils/sendJson.js";
 
-export async function validateSession(req: Request, res: Response) {
+export async function syncSession(req: Request, res: Response) {
 	const { statusCode, ...session } = await provisionAuthSession(
 		getVerifiedClaims(req),
 	);

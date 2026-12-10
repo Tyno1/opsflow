@@ -32,7 +32,7 @@ Open [http://localhost:3000](http://localhost:3000). The API (`api-service`) nee
 
 ## Environment
 
-Copy `.env.example` to `.env`.
+Copy `.env.example` to `.env`. The server refuses to start if a required variable is missing (`instrumentation.ts`).
 
 | Variable | Description |
 |----------|-------------|
@@ -47,8 +47,8 @@ Copy `.env.example` to `.env`.
 ## Authentication flow
 
 1. The user signs in at `/auth/sign-in` with Microsoft Entra ID, through Auth.js (`lib/auth.ts`).
-2. After sign-in, `lib/api/sync-app-session.ts` calls `POST /auth/session` on the API with the access token. The API creates or loads the user and returns their status and organization. The token is refreshed before it expires, and the membership is re-synced each time (`lib/api/api-token.ts`).
-3. Pages and server actions call the API with `apiFetch` from `lib/api/client.ts`, which adds the token from the session cookie. The browser never sees a token.
+2. After sign-in, the Auth.js callback in `lib/auth.ts` calls `POST /auth/session` on the API with the access token. The API creates or loads the user and returns their status and organization. The token is refreshed before it expires, and the membership is re-synced each time (`lib/api/access-token.ts`).
+3. Pages and server actions call the API with `apiFetch` from `lib/api/client.ts`, which adds the token from the session cookie. The browser never sees a token. (`callApi` in the same file takes an explicit token; only the Auth.js callbacks need it.)
 4. `proxy.ts` routes users by status: `/onboarding` for new users (no organization yet), back to sign-in if deactivated, and `/dashboard` otherwise. Every organization uses the same address; the organization always comes from the signed-in user. Role-based route access lives in `lib/rbac`.
 
 The full flow, including what isn't built yet, is in [docs/auth-flow.md](../../docs/auth-flow.md).

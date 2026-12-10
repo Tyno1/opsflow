@@ -9,19 +9,19 @@ import type { Request, Response } from "express";
 import { getAuthorizedMember } from "@/middleware/requireMember.js";
 import {
 	createOrganizationInvite,
-	deleteOrganizationInvite,
 	listOrganizationInvites,
+	revokeOrganizationInvite,
 } from "@/services/organization/invite.js";
 import { sendJson } from "@/utils/sendJson.js";
 
-export async function createOrganisationInvite(req: Request, res: Response) {
+export async function createInvite(req: Request, res: Response) {
 	const body = zPostOrganizationsInvitesBody.parse(req.body);
 	const invite = await createOrganizationInvite(getAuthorizedMember(req), body);
 
 	sendJson(res, 201, zPostOrganizationsInvitesResponse, invite);
 }
 
-export async function getOrganisationInvite(req: Request, res: Response) {
+export async function listInvites(req: Request, res: Response) {
 	const query = zGetOrganizationsInvitesQuery.parse(req.query);
 	const invites = await listOrganizationInvites(
 		getAuthorizedMember(req),
@@ -31,11 +31,11 @@ export async function getOrganisationInvite(req: Request, res: Response) {
 	sendJson(res, 200, zGetOrganizationsInvitesResponse, invites);
 }
 
-export async function deleteOrganisationInvite(req: Request, res: Response) {
+export async function revokeInvite(req: Request, res: Response) {
 	const { inviteId } = zDeleteOrganizationsInvitesByInviteIdPath.parse(
 		req.params,
 	);
-	await deleteOrganizationInvite(getAuthorizedMember(req), inviteId);
+	await revokeOrganizationInvite(getAuthorizedMember(req), inviteId);
 
 	res.sendStatus(204);
 }

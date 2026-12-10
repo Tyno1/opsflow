@@ -1,3 +1,4 @@
+import { byEntraIdentity } from "@/db/identity.js";
 import {
 	organizationPublicSelect,
 	type PublicOrganization,
@@ -13,7 +14,6 @@ type AuthSessionResult = {
 	statusCode: 200 | 201;
 	user: PublicUser;
 	organization: PublicOrganization | null;
-	needsOnboarding: boolean;
 };
 
 type PendingInvite = Pick<Invite, "id" | "organizationId" | "role">;
@@ -23,21 +23,10 @@ function buildAuthSessionResult(
 	user: PublicUser,
 	organization: PublicOrganization | null,
 ): AuthSessionResult {
-	const needsOnboarding = user.status === "PENDING_ONBOARDING";
 	return {
 		statusCode,
 		user,
-		organization: needsOnboarding ? null : organization,
-		needsOnboarding,
-	};
-}
-
-function identityWhere(oid: string) {
-	return {
-		identityProvider_externalId: {
-			identityProvider: "ENTRA_ID" as const,
-			externalId: oid,
-		},
+		organization: user.status === "PENDING_ONBOARDING" ? null : organization,
 	};
 }
 
@@ -171,7 +160,7 @@ async function provisionAuthSession(
 	claims: EntraIdClaims,
 ): Promise<AuthSessionResult> {
 	const existingUser = await prisma.user.findUnique({
-		where: identityWhere(claims.oid),
+		where: byEntraIdentity(claims.oid),
 		select: userPublicSelect,
 	});
 	if (existingUser) {
@@ -182,7 +171,7 @@ async function provisionAuthSession(
 		return await provisionNewUser(claims);
 	} catch (error) {
 		const created = await prisma.user.findUnique({
-			where: identityWhere(claims.oid),
+			where: byEntraIdentity(claims.oid),
 			select: userPublicSelect,
 		});
 		if (!created) throw error;

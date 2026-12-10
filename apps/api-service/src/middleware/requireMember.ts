@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import { byEntraIdentity } from "@/db/identity.js";
 import type { Role } from "@/generated/prisma/client.js";
 import prisma from "@/helpers/prisma-client.js";
 import { apiError } from "@/utils/apiError.js";
@@ -14,12 +15,7 @@ export function requireMember(...roles: Role[]) {
 	return async (req: Request, _res: Response, next: NextFunction) => {
 		const claims = getVerifiedClaims(req);
 		const user = await prisma.user.findUnique({
-			where: {
-				identityProvider_externalId: {
-					identityProvider: "ENTRA_ID",
-					externalId: claims.oid,
-				},
-			},
+			where: byEntraIdentity(claims.oid),
 			select: { id: true, organizationId: true, role: true, status: true },
 		});
 

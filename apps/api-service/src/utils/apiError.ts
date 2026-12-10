@@ -13,18 +13,10 @@ export class ApiError extends Error {
 	readonly status: number;
 	readonly code?: string;
 
-	constructor(status: number, message: string);
-	constructor(def: ApiErrorDefinition);
-	constructor(statusOrDef: number | ApiErrorDefinition, message?: string) {
-		if (typeof statusOrDef === "object") {
-			super(statusOrDef.message);
-			this.status = statusOrDef.status;
-			this.code = statusOrDef.code;
-		} else {
-			super(message ?? "");
-			this.status = statusOrDef;
-		}
-
+	constructor({ status, message, code }: ApiErrorDefinition) {
+		super(message);
+		this.status = status;
+		this.code = code;
 		this.name = "ApiError";
 	}
 
@@ -41,11 +33,11 @@ export function apiError(
 	statusOrDef: number | ApiErrorDefinition,
 	message?: string,
 ): ApiError {
-	if (typeof statusOrDef === "object") {
-		return new ApiError(statusOrDef);
-	}
-
-	return new ApiError(statusOrDef, message ?? "");
+	return new ApiError(
+		typeof statusOrDef === "object"
+			? statusOrDef
+			: { status: statusOrDef, message: message ?? "" },
+	);
 }
 
 export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {

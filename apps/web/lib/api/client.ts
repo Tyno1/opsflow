@@ -1,7 +1,6 @@
 import { cookies } from "next/headers";
 import { getToken } from "next-auth/jwt";
-import { needsRefresh, refreshApiToken } from "@/lib/api/api-token";
-
+import { needsRefresh, refreshAccessToken } from "@/lib/api/access-token";
 
 const API_BASE_URL = process.env.API_BASE_URL ?? "http://localhost:4000/v1";
 
@@ -26,26 +25,28 @@ async function readSessionCookie() {
 	);
 }
 
-
-async function getValidApiToken(): Promise<string> {
+async function getValidAccessToken(): Promise<string> {
 	const token = await readSessionCookie();
-	if (!token?.apiToken || token.sessionError) {
+	if (!token?.accessToken || token.sessionError) {
 		throw new ApiError(401, "NO_SESSION", "Not signed in");
 	}
-	if (!needsRefresh(token.expiresAt)) return token.apiToken;
+	if (!needsRefresh(token.expiresAt)) return token.accessToken;
 	if (!token.refreshToken) {
 		throw new ApiError(401, "SESSION_EXPIRED", "Session expired");
 	}
 	try {
-		return (await refreshApiToken(token.refreshToken)).apiToken;
+		return (await refreshAccessToken(token.refreshToken)).accessToken;
 	} catch {
 		throw new ApiError(401, "SESSION_EXPIRED", "Session expired");
 	}
 }
 
-export async function apiFetch<T>(
+type ApiRequestInit = Omit<RequestInit, "body"> & { body?: unknown };
+
+export async function callApi<T>(
 	path: string,
-	init: Omit<RequestInit, "body"> & { body?: unknown } = {},
+	token: string,
+	init: ApiRequestInit = {},
 ): Promise<T> {
 	const { body, headers, ...rest } = init;
 	const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -54,7 +55,7 @@ export async function apiFetch<T>(
 		headers: {
 			...(body === undefined ? {} : { "Content-Type": "application/json" }),
 			...headers,
-			Authorization: `Bearer ${await getValidApiToken()}`,
+			Authorization: `Bearer ${token}`,
 		},
 		body: body === undefined ? undefined : JSON.stringify(body),
 	});
@@ -69,4 +70,11 @@ export async function apiFetch<T>(
 
 	if (response.status === 204) return undefined as T;
 	return (await response.json()) as T;
+}
+
+export async function apiFetch<T>(
+	path: string,
+	init: ApiRequestInit = {},
+): Promise<T> {
+	return callApi<T>(path, await getValidAccessToken(), init);
 }

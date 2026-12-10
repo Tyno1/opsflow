@@ -8,10 +8,7 @@ const audience = requireEnv("AUTH_API_AUDIENCE")
 	.split(",")
 	.map((value) => value.trim())
 	.filter(Boolean);
-/**
- * The web app and the API share one app registration, so ID tokens carry the
- * same audience as access tokens. Only access tokens have this scope.
- */
+
 const REQUIRED_SCOPE = "access";
 const jwks = createRemoteJWKSet(
 	new URL(
@@ -26,18 +23,13 @@ type EntraIdClaims = {
 };
 
 function parseEntraIdClaims(payload: JWTPayload): EntraIdClaims {
-	const oid = payload.oid ?? payload.sub;
+	const oid = payload.oid;
 	if (typeof oid !== "string" || oid.length === 0) {
-		throw apiError(401, "Token missing required claim: oid/sub");
+		throw apiError(401, "Token missing required claim: oid");
 	}
 
-	const email =
-		typeof payload.email === "string"
-			? payload.email
-			: typeof payload.preferred_username === "string"
-				? payload.preferred_username
-				: undefined;
-	if (!email) {
+	const email = payload.email;
+	if (typeof email !== "string" || email.length === 0) {
 		throw apiError(401, "Token missing required claim: email");
 	}
 

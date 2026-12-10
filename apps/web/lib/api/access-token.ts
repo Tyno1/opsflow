@@ -1,4 +1,3 @@
-
 const ciamTenantId = process.env.AUTH_CIAM_TENANT_ID ?? "";
 const tokenEndpoint = `https://${ciamTenantId}.ciamlogin.com/${ciamTenantId}/oauth2/v2.0/token`;
 
@@ -14,48 +13,41 @@ export const requestedScopes = [
 
 const REFRESH_BEFORE_EXPIRY_SECONDS = 60;
 
-export type ApiTokenSet = {
-	apiToken: string;
-	/** Unix seconds, read from the token's own `exp` claim. */
+export type TokenSet = {
+	accessToken: string;
 	expiresAt: number;
 	refreshToken?: string;
 };
 
 type EntraTokens = {
-	id_token?: string;
 	access_token?: string;
 	refresh_token?: string;
+	expires_in?: number | string;
+	expires_at?: number;
 };
 
-function readExpiry(jwt: string): number {
-	const payload = jwt.split(".")[1];
-	if (!payload) throw new Error("Token is not a JWT");
-	const { exp } = JSON.parse(Buffer.from(payload, "base64url").toString()) as {
-		exp?: unknown;
-	};
-	if (typeof exp !== "number") throw new Error("Token has no exp claim");
-	return exp;
-}
+const nowInSeconds = () => Math.floor(Date.now() / 1000);
 
-export function pickApiToken(
+export function pickAccessToken(
 	tokens: EntraTokens,
 	previousRefreshToken?: string,
-): ApiTokenSet {
+): TokenSet {
 	if (!apiScope) throw new Error("AUTH_API_SCOPE is not set");
-	const apiToken = tokens.access_token;
-	if (!apiToken) {
+	const accessToken = tokens.access_token;
+	if (!accessToken) {
 		throw new Error("Entra returned no access token for AUTH_API_SCOPE");
 	}
 	return {
-		apiToken,
-		expiresAt: readExpiry(apiToken),
+		accessToken,
+		expiresAt:
+			tokens.expires_at ?? nowInSeconds() + Number(tokens.expires_in ?? 0),
 		refreshToken: tokens.refresh_token ?? previousRefreshToken,
 	};
 }
 
 export function needsRefresh(expiresAt: number | undefined): boolean {
 	if (!expiresAt) return true;
-	return Date.now() / 1000 >= expiresAt - REFRESH_BEFORE_EXPIRY_SECONDS;
+	return nowInSeconds() >= expiresAt - REFRESH_BEFORE_EXPIRY_SECONDS;
 }
 
 export class TokenRefreshError extends Error {
@@ -68,9 +60,9 @@ export class TokenRefreshError extends Error {
 	}
 }
 
-export async function refreshApiToken(
+export async function refreshAccessToken(
 	refreshToken: string,
-): Promise<ApiTokenSet> {
+): Promise<TokenSet> {
 	const response = await fetch(tokenEndpoint, {
 		method: "POST",
 		headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -91,5 +83,5 @@ export async function refreshApiToken(
 		throw new TokenRefreshError(response.status, body?.error);
 	}
 
-	return pickApiToken((await response.json()) as EntraTokens, refreshToken);
+	return pickAccessToken((await response.json()) as EntraTokens, refreshToken);
 }

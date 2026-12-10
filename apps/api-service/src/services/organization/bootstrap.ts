@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { CreateOrganizationBootstrapRequest } from "@repo/dtos";
+import { byEntraIdentity } from "@/db/identity.js";
 import {
 	organizationPublicSelect,
 	userPublicSelect,
@@ -46,12 +47,7 @@ async function completeOrganizationBootstrap(
 	input: CreateOrganizationBootstrapRequest,
 ): Promise<AuthSessionResult> {
 	const user = await prisma.user.findUnique({
-		where: {
-			identityProvider_externalId: {
-				identityProvider: "ENTRA_ID",
-				externalId: claims.oid,
-			},
-		},
+		where: byEntraIdentity(claims.oid),
 	});
 
 	if (user?.status !== "PENDING_ONBOARDING") {

@@ -1,18 +1,50 @@
-import type { Role, UserStatus } from "@repo/dtos";
+import type { PostAuthSessionResponse, Role, UserStatus } from "@repo/dtos";
 import NextAuth, { type NextAuthResult } from "next-auth";
 import type { JWT } from "next-auth/jwt";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import {
 	needsRefresh,
-	pickApiToken,
-	refreshApiToken,
+	pickAccessToken,
+	refreshAccessToken,
 	requestedScopes,
 	TokenRefreshError,
-} from "@/lib/api/api-token";
-import { SessionSyncError, syncAppSession } from "@/lib/api/sync-app-session";
+} from "@/lib/api/access-token";
+import { ApiError, callApi } from "@/lib/api/client";
 import type { SessionError } from "@/lib/rbac/route-access";
 
 const ciamTenantId = process.env.AUTH_CIAM_TENANT_ID ?? "";
+
+function clearMembership(token: JWT, error: SessionError): JWT {
+	token.userId = null;
+	token.role = null;
+	token.status = null;
+	token.organizationId = null;
+	token.sessionError = error;
+	return token;
+}
+
+async function syncMembership(token: JWT): Promise<JWT> {
+	try {
+		const { user } = await callApi<PostAuthSessionResponse>(
+			"/auth/session",
+			token.accessToken ?? "",
+			{ method: "POST" },
+		);
+		token.userId = user.id;
+		token.role = user.role;
+		token.status = user.status;
+		token.organizationId = user.organizationId;
+		token.sessionError = undefined;
+		return token;
+	} catch (error) {
+		return clearMembership(
+			token,
+			error instanceof ApiError && error.code === "ACCOUNT_DEACTIVATED"
+				? "AccountDeactivated"
+				: "SessionUnavailable",
+		);
+	}
+}
 
 const result = NextAuth({
 	trustHost: true,
@@ -28,15 +60,15 @@ const result = NextAuth({
 			},
 			profile(profile) {
 				const claims = profile as {
-					sub: string;
 					oid?: string;
 					name?: string;
 					preferred_username?: string;
 					email?: string;
 					emails?: string[];
 				};
+				if (!claims.oid) throw new Error("ID token has no oid claim");
 				return {
-					id: claims.oid ?? claims.sub,
+					id: claims.oid,
 					name: claims.name ?? claims.preferred_username,
 					email: claims.email ?? claims.emails?.[0] ?? null,
 					image: null,
@@ -48,14 +80,14 @@ const result = NextAuth({
 		async jwt({ token, account, trigger }) {
 			if (account) {
 				try {
-					Object.assign(token, pickApiToken(account));
+					Object.assign(token, pickAccessToken(account));
 				} catch {
 					return clearMembership(token, "SessionUnavailable");
 				}
 				return syncMembership(token);
 			}
 
-			if (!token.apiToken) {
+			if (!token.accessToken) {
 				return token.sessionError
 					? token
 					: clearMembership(token, "SessionExpired");
@@ -65,7 +97,7 @@ const result = NextAuth({
 				if (!token.refreshToken)
 					return clearMembership(token, "SessionExpired");
 				try {
-					Object.assign(token, await refreshApiToken(token.refreshToken));
+					Object.assign(token, await refreshAccessToken(token.refreshToken));
 				} catch (error) {
 					return clearMembership(
 						token,
@@ -86,12 +118,10 @@ const result = NextAuth({
 		async session({ session, token }) {
 			if (session.user) {
 				session.user.id = token.userId ?? token.sub ?? "";
-				session.user.externalId = token.externalId ?? undefined;
 				session.user.email = token.email ?? "";
 				session.user.role = token.role ?? null;
 				session.user.status = token.status ?? null;
 				session.user.organizationId = token.organizationId ?? null;
-				session.user.needsOnboarding = token.needsOnboarding ?? false;
 				session.user.sessionError = token.sessionError;
 			}
 
@@ -100,52 +130,15 @@ const result = NextAuth({
 	},
 });
 
-async function syncMembership(token: JWT): Promise<JWT> {
-	try {
-		const { user, needsOnboarding } = await syncAppSession(
-			token.apiToken ?? "",
-		);
-		token.userId = user.id;
-		token.externalId = user.externalId;
-		token.role = user.role;
-		token.status = user.status;
-		token.organizationId = user.organizationId;
-		token.needsOnboarding = needsOnboarding;
-		token.sessionError = undefined;
-		return token;
-	} catch (error) {
-		return clearMembership(
-			token,
-			error instanceof SessionSyncError && error.code === "ACCOUNT_DEACTIVATED"
-				? "AccountDeactivated"
-				: "SessionUnavailable",
-		);
-	}
-}
-
-function clearMembership(token: JWT, error: SessionError): JWT {
-	token.userId = null;
-	token.externalId = null;
-	token.role = null;
-	token.status = null;
-	token.organizationId = null;
-	token.needsOnboarding = false;
-	token.sessionError = error;
-	return token;
-}
-
 declare module "@auth/core/jwt" {
 	interface JWT {
 		userId?: string | null;
-		externalId?: string | null;
-		/** Access token for the API (AUTH_API_SCOPE). */
-		apiToken?: string;
+		accessToken?: string;
 		expiresAt?: number;
 		refreshToken?: string;
 		role?: Role | null;
 		status?: UserStatus | null;
 		organizationId?: string | null;
-		needsOnboarding?: boolean;
 		sessionError?: SessionError;
 	}
 }
@@ -154,12 +147,10 @@ declare module "next-auth" {
 	interface Session {
 		user: {
 			id: string;
-			externalId?: string;
 			email: string;
 			role?: Role | null;
 			status?: UserStatus | null;
 			organizationId?: string | null;
-			needsOnboarding?: boolean;
 			/** Set when sign-in succeeded at Entra ID but the app session could not be established. */
 			sessionError?: SessionError;
 		};

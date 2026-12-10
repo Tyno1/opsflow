@@ -3,12 +3,12 @@
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import HomeLayoutWrapper from "@/app/components/HomeLayoutWrapper";
+import { StatusDot } from "@/app/components/StatusDot";
 import FaqSection from "./FaqSection";
 import {
 	capabilities,
 	logos,
 	metrics,
-	statusClassName,
 	steps,
 	testimonials,
 	tickets,
@@ -121,9 +121,7 @@ export default function Home() {
 												ease: "easeInOut",
 											}}
 										>
-											<span
-												className={`size-2.5 rounded-full ${statusClassName[ticket.status]}`}
-											/>
+											<StatusDot status={ticket.status} />
 											<div className="grid min-w-0 gap-0.5">
 												<span className="truncate text-sm font-medium text-foreground">
 													{ticket.label}

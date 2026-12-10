@@ -1,6 +1,6 @@
 // Placeholder data for the dashboard boilerplate. Replace with API calls.
 
-export type TicketStatus = "open" | "waiting" | "resolved";
+import type { TicketStatus } from "@/app/components/StatusDot";
 
 export const stats = [
 	{ label: "Open tickets", value: "24", note: "+3 since yesterday" },

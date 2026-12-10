@@ -260,13 +260,12 @@ export const zUser = z.strictObject({
 });
 
 /**
- * Application-level session info returned after syncing an Entra ID token. Does not include the Entra ID token itself — the frontend already holds that from MSAL/NextAuth and attaches it as the Bearer token on subsequent API calls.
+ * The caller's application membership. Never includes a token: the web server keeps the access token and sends it as the Bearer token on each call. `user.status` decides what the caller can do; PENDING_ONBOARDING means they must create an organization (POST /organizations/bootstrap) before using the app.
  *
  */
 export const zAuthResponse = z.strictObject({
     user: zUser,
-    organization: zOrganization.nullable(),
-    needsOnboarding: z.boolean().default(false)
+    organization: zOrganization.nullable()
 });
 
 export const zPaginatedUsers = z.strictObject({
@@ -488,7 +487,7 @@ export const zUserIdParam = z.uuid();
 export const zTicketIdParam = z.uuid();
 
 /**
- * Existing user synced, application session returned. If status is PENDING_ONBOARDING, organization is null and needsOnboarding is true.
+ * Existing user synced, application session returned. If status is PENDING_ONBOARDING, organization is null.
  *
  */
 export const zPostAuthSessionResponse = zAuthResponse;
@@ -501,7 +500,7 @@ export const zGetAuthMeResponse = zUser;
 export const zPostOrganizationsBootstrapBody = zCreateOrganizationBootstrapRequest;
 
 /**
- * Organization created, user updated to organizationId set, role: OWNER, status: ACTIVE. Response shape matches /auth/session's AuthResponse (needsOnboarding: false).
+ * Organization created, user updated to organizationId set, role: OWNER, status: ACTIVE. Response shape matches /auth/session's AuthResponse.
  *
  */
 export const zPostOrganizationsBootstrapResponse = zAuthResponse;

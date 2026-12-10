@@ -1,13 +1,17 @@
+import type { Session } from "next-auth";
 import { describe, expect, it } from "vitest";
 import {
+	canAccess,
 	DEFAULT_AUTHENTICATED_PATH,
 	defaultPathForUser,
 	isPublicPath,
 	matchesPath,
 	ONBOARDING_PATH,
 	SIGN_IN_PATH,
-	sessionErrorFor,
 } from "./route-access";
+
+type User = Session["user"];
+const user = (fields: Partial<User>) => fields as User;
 
 describe("matchesPath", () => {
 	it("matches exact paths", () => {
@@ -38,69 +42,47 @@ describe("isPublicPath", () => {
 	});
 
 	it("requires an exact match for the root path", () => {
-		expect(isPublicPath("/about")).toBe(true);
 		expect(isPublicPath("/anything")).toBe(false);
 	});
 });
 
-describe("defaultPathForUser", () => {
-	it("sends users who need onboarding to onboarding", () => {
-		expect(
-			defaultPathForUser({
-				needsOnboarding: true,
-				status: "ACTIVE",
-			} as Parameters<typeof defaultPathForUser>[0]),
-		).toBe(ONBOARDING_PATH);
-
-		expect(
-			defaultPathForUser({
-				needsOnboarding: false,
-				status: "PENDING_ONBOARDING",
-			} as Parameters<typeof defaultPathForUser>[0]),
-		).toBe(ONBOARDING_PATH);
+describe("canAccess", () => {
+	it("limits /admin to owners and admins", () => {
+		expect(canAccess("OWNER", "/admin")).toBe(true);
+		expect(canAccess("ADMIN", "/admin/users")).toBe(true);
+		expect(canAccess("SPECIALIST", "/admin")).toBe(false);
+		expect(canAccess("REQUESTER", "/admin")).toBe(false);
+		expect(canAccess(null, "/admin")).toBe(false);
 	});
 
-	it("defaults authenticated users to the dashboard", () => {
-		expect(
-			defaultPathForUser({
-				needsOnboarding: false,
-				status: "ACTIVE",
-			} as Parameters<typeof defaultPathForUser>[0]),
-		).toBe(DEFAULT_AUTHENTICATED_PATH);
+	it("opens every other page to every member", () => {
+		expect(canAccess("REQUESTER", "/dashboard")).toBe(true);
+		expect(canAccess("SPECIALIST", "/tickets/123")).toBe(true);
 	});
 });
 
-describe("blocked sessions", () => {
-	type User = Parameters<typeof defaultPathForUser>[0];
-
-	it("sends a deactivated user to sign-in, never onboarding", () => {
-		const user = { status: "DEACTIVATED", needsOnboarding: false } as User;
-		expect(sessionErrorFor(user)).toBe("AccountDeactivated");
-		expect(defaultPathForUser(user)).toBe(SIGN_IN_PATH);
+describe("defaultPathForUser", () => {
+	it("sends a pending user to onboarding", () => {
+		expect(defaultPathForUser(user({ status: "PENDING_ONBOARDING" }))).toBe(
+			ONBOARDING_PATH,
+		);
 	});
 
-	it("sends a user whose session could not be established to sign-in", () => {
-		const user = {
-			status: null,
-			needsOnboarding: false,
-			sessionError: "SessionUnavailable",
-		} as User;
-		expect(sessionErrorFor(user)).toBe("SessionUnavailable");
-		expect(defaultPathForUser(user)).toBe(SIGN_IN_PATH);
+	it("sends an active member to the dashboard", () => {
+		expect(defaultPathForUser(user({ status: "ACTIVE" }))).toBe(
+			DEFAULT_AUTHENTICATED_PATH,
+		);
 	});
 
-	it("sends a user whose session expired to sign-in", () => {
-		const user = {
-			status: null,
-			needsOnboarding: false,
-			sessionError: "SessionExpired",
-		} as User;
-		expect(sessionErrorFor(user)).toBe("SessionExpired");
-		expect(defaultPathForUser(user)).toBe(SIGN_IN_PATH);
-	});
-
-	it("does not block an active user", () => {
-		const user = { status: "ACTIVE", needsOnboarding: false } as User;
-		expect(sessionErrorFor(user)).toBeNull();
+	it("sends any session error to sign-in, never onboarding", () => {
+		for (const sessionError of [
+			"AccountDeactivated",
+			"SessionExpired",
+			"SessionUnavailable",
+		] as const) {
+			expect(defaultPathForUser(user({ status: null, sessionError }))).toBe(
+				SIGN_IN_PATH,
+			);
+		}
 	});
 });

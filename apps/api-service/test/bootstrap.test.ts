@@ -16,7 +16,6 @@ describe("POST /v1/organizations/bootstrap", () => {
 			.send({ name: "ERS Ltd", handle: "ers" });
 
 		expect(res.status).toBe(201);
-		expect(res.body.needsOnboarding).toBe(false);
 		expect(res.body.user).toMatchObject({ role: "OWNER", status: "ACTIVE" });
 		expect(res.body.organization).toMatchObject({
 			name: "ERS Ltd",

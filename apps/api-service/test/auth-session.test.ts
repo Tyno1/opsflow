@@ -22,7 +22,6 @@ describe("POST /v1/auth/session", () => {
 			.set("Authorization", bearer(who));
 
 		expect(res.status).toBe(201);
-		expect(res.body.needsOnboarding).toBe(true);
 		expect(res.body.organization).toBeNull();
 		expect(res.body.user).toMatchObject({
 			status: "PENDING_ONBOARDING",
@@ -95,7 +94,6 @@ describe("POST /v1/auth/session", () => {
 			.set("Authorization", bearer(who));
 
 		expect(res.status).toBe(200);
-		expect(res.body.needsOnboarding).toBe(false);
 		expect(res.body.user).toMatchObject({
 			status: "ACTIVE",
 			role: "ADMIN",

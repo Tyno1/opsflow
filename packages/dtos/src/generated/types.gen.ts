@@ -212,7 +212,7 @@ export type Notification = {
 };
 
 /**
- * Application-level session info returned after syncing an Entra ID token. Does not include the Entra ID token itself — the frontend already holds that from MSAL/NextAuth and attaches it as the Bearer token on subsequent API calls.
+ * The caller's application membership. Never includes a token: the web server keeps the access token and sends it as the Bearer token on each call. `user.status` decides what the caller can do; PENDING_ONBOARDING means they must create an organization (POST /organizations/bootstrap) before using the app.
  *
  */
 export type AuthResponse = {
@@ -222,11 +222,6 @@ export type AuthResponse = {
      *
      */
     organization: Organization | null;
-    /**
-     * True only when user.status is PENDING_ONBOARDING. The frontend should redirect to an org-creation form and call POST /organizations/bootstrap rather than rendering the normal app shell.
-     *
-     */
-    needsOnboarding: boolean;
 };
 
 /**
@@ -577,12 +572,12 @@ export type PostAuthSessionError = PostAuthSessionErrors[keyof PostAuthSessionEr
 
 export type PostAuthSessionResponses = {
     /**
-     * Existing user synced, application session returned. If status is PENDING_ONBOARDING, organization is null and needsOnboarding is true.
+     * Existing user synced, application session returned. If status is PENDING_ONBOARDING, organization is null.
      *
      */
     200: AuthResponse;
     /**
-     * New user provisioned: ACTIVE via invite, or PENDING_ONBOARDING (no organization yet — organization is null, needsOnboarding is true, see POST /organizations/bootstrap)
+     * New user provisioned: ACTIVE via invite, or PENDING_ONBOARDING (no organization yet — organization is null, see POST /organizations/bootstrap)
      *
      */
     201: AuthResponse;
@@ -638,7 +633,7 @@ export type PostOrganizationsBootstrapErrors = {
 
 export type PostOrganizationsBootstrapResponses = {
     /**
-     * Organization created, user updated to organizationId set, role: OWNER, status: ACTIVE. Response shape matches /auth/session's AuthResponse (needsOnboarding: false).
+     * Organization created, user updated to organizationId set, role: OWNER, status: ACTIVE. Response shape matches /auth/session's AuthResponse.
      *
      */
     201: AuthResponse;
