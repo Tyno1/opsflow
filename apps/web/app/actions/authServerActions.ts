@@ -10,14 +10,6 @@ export async function signInAction() {
 	);
 }
 
-export async function signUpAction() {
-	return await signIn(
-		"microsoft-entra-id",
-		{ redirectTo: "/dashboard" },
-		{ prompt: "login" },
-	);
-}
-
 export async function signOutAction() {
-	return await signOut({ redirectTo: "/login" });
+	return await signOut({ redirectTo: "/auth/sign-in" });
 }

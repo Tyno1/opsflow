@@ -1,7 +1,16 @@
 import type { Role, UserStatus } from "@repo/dtos";
 import NextAuth, { type NextAuthResult } from "next-auth";
+import type { JWT } from "next-auth/jwt";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
-import { syncAppSession } from "@/lib/api/sync-app-session";
+import {
+	needsRefresh,
+	pickApiToken,
+	refreshApiToken,
+	requestedScopes,
+	TokenRefreshError,
+} from "@/lib/api/api-token";
+import { SessionSyncError, syncAppSession } from "@/lib/api/sync-app-session";
+import type { SessionError } from "@/lib/rbac/route-access";
 
 const ciamTenantId = process.env.AUTH_CIAM_TENANT_ID ?? "";
 
@@ -14,7 +23,7 @@ const result = NextAuth({
 			issuer: `https://${ciamTenantId}.ciamlogin.com/${ciamTenantId}/v2.0`,
 			authorization: {
 				params: {
-					scope: "openid profile email",
+					scope: requestedScopes,
 				},
 			},
 			profile(profile) {
@@ -36,33 +45,41 @@ const result = NextAuth({
 		}),
 	],
 	callbacks: {
-		async jwt({ token, account }) {
-			if (!account?.id_token) return token;
-
-			token.idToken = account.id_token;
-			if (account.access_token) token.accessToken = account.access_token;
-
-			try {
-				const { user, organization, needsOnboarding } = await syncAppSession(
-					account.id_token,
-				);
-				if (user) {
-					token.userId = user.id ?? null;
-					token.externalId = user.externalId ?? null;
-					token.role = user.role ?? null;
-					token.status = user.status ?? "PENDING_ONBOARDING";
-					token.organizationId =
-						user.organizationId ?? organization?.id ?? null;
-					token.needsOnboarding = needsOnboarding ?? false;
+		async jwt({ token, account, trigger }) {
+			if (account) {
+				try {
+					Object.assign(token, pickApiToken(account));
+				} catch {
+					return clearMembership(token, "SessionUnavailable");
 				}
-			} catch {
-				token.userId = null;
-				token.externalId = null;
-				token.role = null;
-				token.status = "PENDING_ONBOARDING";
-				token.organizationId = null;
-				token.needsOnboarding = true;
+				return syncMembership(token);
 			}
+
+			if (!token.apiToken) {
+				return token.sessionError
+					? token
+					: clearMembership(token, "SessionExpired");
+			}
+
+			if (needsRefresh(token.expiresAt)) {
+				if (!token.refreshToken)
+					return clearMembership(token, "SessionExpired");
+				try {
+					Object.assign(token, await refreshApiToken(token.refreshToken));
+				} catch (error) {
+					return clearMembership(
+						token,
+						error instanceof TokenRefreshError &&
+							error.status >= 400 &&
+							error.status < 500
+							? "SessionExpired"
+							: "SessionUnavailable",
+					);
+				}
+				return syncMembership(token);
+			}
+
+			if (trigger === "update") return syncMembership(token);
 
 			return token;
 		},
@@ -71,12 +88,11 @@ const result = NextAuth({
 				session.user.id = token.userId ?? token.sub ?? "";
 				session.user.externalId = token.externalId ?? undefined;
 				session.user.email = token.email ?? "";
-				session.user.accessToken = token.accessToken ?? "";
-				session.user.idToken = token.idToken ?? "";
 				session.user.role = token.role ?? null;
-				session.user.status = token.status ?? "PENDING_ONBOARDING";
+				session.user.status = token.status ?? null;
 				session.user.organizationId = token.organizationId ?? null;
 				session.user.needsOnboarding = token.needsOnboarding ?? false;
+				session.user.sessionError = token.sessionError;
 			}
 
 			return session;
@@ -84,16 +100,53 @@ const result = NextAuth({
 	},
 });
 
+async function syncMembership(token: JWT): Promise<JWT> {
+	try {
+		const { user, needsOnboarding } = await syncAppSession(
+			token.apiToken ?? "",
+		);
+		token.userId = user.id;
+		token.externalId = user.externalId;
+		token.role = user.role;
+		token.status = user.status;
+		token.organizationId = user.organizationId;
+		token.needsOnboarding = needsOnboarding;
+		token.sessionError = undefined;
+		return token;
+	} catch (error) {
+		return clearMembership(
+			token,
+			error instanceof SessionSyncError && error.code === "ACCOUNT_DEACTIVATED"
+				? "AccountDeactivated"
+				: "SessionUnavailable",
+		);
+	}
+}
+
+function clearMembership(token: JWT, error: SessionError): JWT {
+	token.userId = null;
+	token.externalId = null;
+	token.role = null;
+	token.status = null;
+	token.organizationId = null;
+	token.needsOnboarding = false;
+	token.sessionError = error;
+	return token;
+}
+
 declare module "@auth/core/jwt" {
 	interface JWT {
 		userId?: string | null;
 		externalId?: string | null;
-		accessToken?: string;
-		idToken?: string;
+		/** Access token for the API (AUTH_API_SCOPE). */
+		apiToken?: string;
+		expiresAt?: number;
+		refreshToken?: string;
 		role?: Role | null;
 		status?: UserStatus | null;
 		organizationId?: string | null;
 		needsOnboarding?: boolean;
+		sessionError?: SessionError;
 	}
 }
 
@@ -103,12 +156,12 @@ declare module "next-auth" {
 			id: string;
 			externalId?: string;
 			email: string;
-			accessToken: string;
-			idToken: string;
 			role?: Role | null;
 			status?: UserStatus | null;
 			organizationId?: string | null;
 			needsOnboarding?: boolean;
+			/** Set when sign-in succeeded at Entra ID but the app session could not be established. */
+			sessionError?: SessionError;
 		};
 	}
 }

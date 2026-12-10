@@ -168,8 +168,8 @@ export default function Home() {
 								Built for desks that move volume.
 							</h2>
 							<p className="mt-4 text-base leading-relaxed text-muted-foreground">
-								Throughput and response clarity without another dashboard
-								nobody opens.
+								Throughput and response clarity without another dashboard nobody
+								opens.
 							</p>
 						</div>
 						<dl className="mt-12 m-0 grid grid-cols-2 gap-x-8 gap-y-10 md:grid-cols-4">

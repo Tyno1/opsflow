@@ -61,7 +61,7 @@ npm run build         # build the web app
 npm run check-types   # typecheck across the monorepo (regenerates first)
 npm run check         # lint and format check (Biome)
 npm run check:fix     # lint and format with fixes
-npm run test          # run tests
+npm run test          # run tests (API tests need TEST_DATABASE_URL; see apps/api-service)
 ```
 
 ## Project structure

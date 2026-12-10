@@ -6,6 +6,7 @@ import {
 	matchesPath,
 	ONBOARDING_PATH,
 	SIGN_IN_PATH,
+	sessionErrorFor,
 } from "./route-access";
 
 describe("matchesPath", () => {
@@ -66,5 +67,40 @@ describe("defaultPathForUser", () => {
 				status: "ACTIVE",
 			} as Parameters<typeof defaultPathForUser>[0]),
 		).toBe(DEFAULT_AUTHENTICATED_PATH);
+	});
+});
+
+describe("blocked sessions", () => {
+	type User = Parameters<typeof defaultPathForUser>[0];
+
+	it("sends a deactivated user to sign-in, never onboarding", () => {
+		const user = { status: "DEACTIVATED", needsOnboarding: false } as User;
+		expect(sessionErrorFor(user)).toBe("AccountDeactivated");
+		expect(defaultPathForUser(user)).toBe(SIGN_IN_PATH);
+	});
+
+	it("sends a user whose session could not be established to sign-in", () => {
+		const user = {
+			status: null,
+			needsOnboarding: false,
+			sessionError: "SessionUnavailable",
+		} as User;
+		expect(sessionErrorFor(user)).toBe("SessionUnavailable");
+		expect(defaultPathForUser(user)).toBe(SIGN_IN_PATH);
+	});
+
+	it("sends a user whose session expired to sign-in", () => {
+		const user = {
+			status: null,
+			needsOnboarding: false,
+			sessionError: "SessionExpired",
+		} as User;
+		expect(sessionErrorFor(user)).toBe("SessionExpired");
+		expect(defaultPathForUser(user)).toBe(SIGN_IN_PATH);
+	});
+
+	it("does not block an active user", () => {
+		const user = { status: "ACTIVE", needsOnboarding: false } as User;
+		expect(sessionErrorFor(user)).toBeNull();
 	});
 });

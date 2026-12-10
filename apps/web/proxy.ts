@@ -10,6 +10,7 @@ import {
 	ONBOARDING_PATH,
 	ROUTE_ACCESS_RULES,
 	SIGN_IN_PATH,
+	sessionErrorFor,
 } from "./lib/rbac/route-access";
 
 export default auth((req: NextAuthRequest, _event: NextFetchEvent) => {
@@ -38,16 +39,19 @@ export default auth((req: NextAuthRequest, _event: NextFetchEvent) => {
 		return NextResponse.redirect(new URL(SIGN_IN_PATH, req.url));
 	}
 
+	const sessionError = sessionErrorFor(user);
+	if (sessionError) {
+		const signIn = new URL(SIGN_IN_PATH, req.url);
+		signIn.searchParams.set("error", sessionError);
+		return NextResponse.redirect(signIn);
+	}
+
 	if (user.needsOnboarding || user.status === "PENDING_ONBOARDING") {
 		if (!matchesPath(pathname, ONBOARDING_PATH)) {
 			return NextResponse.redirect(new URL(ONBOARDING_PATH, req.url));
 		}
 
 		return NextResponse.next();
-	}
-
-	if (user.status === "DEACTIVATED") {
-		return NextResponse.redirect(new URL(SIGN_IN_PATH, req.url));
 	}
 
 	const rule = ROUTE_ACCESS_RULES.find((entry) =>

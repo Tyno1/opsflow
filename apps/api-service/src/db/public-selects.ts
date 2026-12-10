@@ -1,15 +1,6 @@
 import type { Invite, Organization, User } from "@repo/dtos";
 import type { Prisma } from "@/generated/prisma/client.js";
 
-// The columns sent in API responses. Query with these whenever a row goes into
-// a response: it fetches less data, and since responses are not re-checked in
-// production, it is what keeps database-only columns from leaking.
-//
-// No helper code: each select is checked at compile time against both sides.
-// `satisfies Record<keyof User, true>` fails if a contract field is missing or
-// an extra one is added; `satisfies Prisma.UserSelect` fails if a key is not a
-// database column.
-
 export const userPublicSelect = {
 	id: true,
 	identityProvider: true,

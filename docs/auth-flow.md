@@ -21,8 +21,8 @@ sequenceDiagram
 
     U->>W: Sign in (/auth/sign-in)
     W->>E: Redirect
-    E-->>W: ID token
-    W->>A: POST /v1/auth/session (Bearer ID token)
+    E-->>W: ID token, access token, refresh token
+    W->>A: POST /v1/auth/session (Bearer access token)
     A->>A: verify token (jose), then resolve the user
     A-->>W: { user, organization, needsOnboarding }
     W->>W: store status, role, org in the session cookie (JWT)
@@ -30,12 +30,46 @@ sequenceDiagram
 ```
 
 1. **Sign in.** `/auth/sign-in` starts the Entra ID (CIAM) sign-in through Auth.js ([`apps/web/lib/auth.ts`](../apps/web/lib/auth.ts)).
-2. **Sync with the API.** In the Auth.js `jwt` callback, the web app sends the ID token to `POST /v1/auth/session` ([`sync-app-session.ts`](../apps/web/lib/api/sync-app-session.ts)). This happens **once, at sign-in**.
+2. **Sync with the API.** In the Auth.js `jwt` callback, the web app sends its API token (see [Tokens](#tokens)) to `POST /v1/auth/session` ([`sync-app-session.ts`](../apps/web/lib/api/sync-app-session.ts)). This happens at sign-in, each time the token is refreshed, and whenever the app calls Auth.js `update()`.
 3. **The API resolves the user.**
    - The auth middleware verifies the token against the tenant's keys and pulls out `oid`, `email` and `name` ([`services/auth/session.ts`](../apps/api-service/src/services/auth/session.ts)).
    - [`provision.ts`](../apps/api-service/src/services/auth/provision.ts) then finds or creates the user (next section).
 4. **Store the result.** The web app copies `status`, `role`, `organizationId` and `needsOnboarding` into the Auth.js session.
 5. **Route by status.** On every request, [`proxy.ts`](../apps/web/proxy.ts) redirects according to the stored status (see [Where the web app sends each status](#where-the-web-app-sends-each-status)).
+
+## Tokens
+
+The web server is the API's only caller. The browser never holds a token: tokens live in the encrypted Auth.js session cookie, and `session.user` carries none.
+
+**Which token is sent.** The web app requests the API scope (`AUTH_API_SCOPE`, `api://<client-id>/access`) at sign-in and sends the resulting **access token** ([`lib/api/api-token.ts`](../apps/web/lib/api/api-token.ts)). The ID token is only used by Auth.js to identify the user; it is never sent to the API.
+
+**What the API checks** ([`services/auth/session.ts`](../apps/api-service/src/services/auth/session.ts)):
+- the signature, against the tenant's published keys
+- the issuer, `https://<tenant>.ciamlogin.com/<tenant>/v2.0`
+- the audience, one of `AUTH_API_AUDIENCE`
+- the `scp` claim includes `access`. The web app and the API share one app registration, so an ID token has the same audience as an access token; only the scope check tells them apart.
+
+**Refresh.**
+- Sign-in requests `offline_access`, so Entra returns a refresh token.
+- The session token stores `apiToken`, `refreshToken` and `expiresAt`, which comes from the token's own `exp`.
+- On each request, the `jwt` callback refreshes the token at the tenant's token endpoint when it is within a minute of expiry. It then re-syncs with `POST /auth/session`. This callback runs in `proxy.ts` on every page request, so the refreshed cookie is saved there.
+- If Entra refuses the refresh token, the session is marked `SessionExpired` and the person signs in again. On a network error or an Entra outage, the session is marked `SessionUnavailable` but keeps its tokens, so the next request tries again.
+
+**Calling the API from pages.** Server components, server actions and route handlers use `apiFetch` from [`lib/api/client.ts`](../apps/web/lib/api/client.ts). It reads the token from the session cookie and adds the `Authorization` header. If the request's cookie still holds an expiring token, it refreshes the token for that call. It throws `ApiError(status, code)` on any non-2xx response.
+
+**Keeping the session current.** Role, status and organization are re-read from the API whenever the token is refreshed, so a role change or a deactivation reaches the web session within one token lifetime (about an hour). After an action that changes them right away, such as creating an organization, call Auth.js `update()`; the `jwt` callback then re-syncs at once. The API itself never relies on the session: it reads status and role from the database on every request.
+
+### API scope setup in Entra
+
+The app registration used for sign-in also exposes the API. To set it up in a new tenant:
+
+1. **Expose an API.** Under *Expose an API*, set the Application ID URI (`api://<client-id>`) and add a scope named `access`, consent by admins only.
+2. **Set the token version.** In the manifest, set `requestedAccessTokenVersion` to `2`, so access tokens use the `…/v2.0` issuer the API checks.
+3. **Add the email claim.** Under *Token configuration*, add the `email` optional claim to the **access** token. The API needs `email` to match invites.
+4. **Grant the app access.** Under *API permissions*, add this registration's `access` scope and grant admin consent.
+5. **Configure both apps:**
+   - **web:** `AUTH_API_SCOPE=api://<client-id>/access`
+   - **api-service:** `AUTH_API_AUDIENCE=<client-id>` (v2 access tokens carry the client ID as `aud`)
 
 ## How the API resolves the user
 
@@ -93,6 +127,7 @@ Rules live in [`proxy.ts`](../apps/web/proxy.ts) and [`lib/rbac/route-access.ts`
 | Signed in, on a public page (`/`, sign-in, …) | that user's home page (below) |
 | `PENDING_ONBOARDING` or `needsOnboarding` | `/onboarding` |
 | `DEACTIVATED` | `/auth/sign-in` |
+| Session error (`AccountDeactivated`, `SessionExpired`, `SessionUnavailable`) | `/auth/sign-in?error=<error>`, which shows a message for it |
 | `ACTIVE` | `/dashboard`, then role rules: `/admin` needs OWNER or ADMIN |
 
 ## How someone becomes an Owner
@@ -113,14 +148,17 @@ An Owner or Admin with `ACTIVE` status creates an invite (`POST /v1/organization
 
 **Missing pieces**
 - **No onboarding form.** `/onboarding` is a placeholder page, so nothing in the web app calls `POST /organizations/bootstrap` yet.
-- **No session update after bootstrap.** After creating the org, the web session still says `PENDING_ONBOARDING` until the next sign-in. The onboarding form should pass the bootstrap response to Auth.js `update()`.
+- **The onboarding form must call `update()`.** After bootstrap succeeds, it should call Auth.js `update()` so the session switches to `ACTIVE` straight away. Without that call, the switch happens at the next token refresh.
 - **Spec routes not built:** `GET /auth/me`, the user management routes, and the API-side guard that limits `PENDING_ONBOARDING` users to bootstrap and `/auth/me`.
 
 **Known gaps**
-- **The session is only synced at sign-in.** A status or role change (bootstrapped, promoted, deactivated) doesn't reach the web session until the person signs in again.
-- **Any sync failure looks like onboarding.**
-  - In `lib/auth.ts`, if `/auth/session` fails for any reason (API down, 403 deactivated, …), the session is marked `PENDING_ONBOARDING`.
-  - A deactivated user is therefore sent to `/onboarding` instead of being blocked.
-- **Invite matching is limited:**
-  - The email comparison is exact (case-sensitive).
-  - An invite is never applied to someone who already has a `PENDING_ONBOARDING` row.
+- **Role and status changes reach the web session at the next token refresh** (up to about an hour), unless `update()` is called. This affects which pages the web app shows; the API always checks the database.
+- **Refresh has no end-to-end test.** The token helpers have unit tests, but the full refresh needs a real Entra sign-in.
+
+## Failure handling
+
+- **Deactivated account:** `/auth/session` returns 403 `ACCOUNT_DEACTIVATED`; the web session is marked `AccountDeactivated` and every protected page redirects to `/auth/sign-in?error=AccountDeactivated`, which explains why.
+- **API unreachable or failing during sign-in:** the session is marked `SessionUnavailable` and the person is sent back to sign-in with a "try again" message. It is never treated as onboarding.
+- **Refresh token refused** (expired, revoked, or the password changed): the session is marked `SessionExpired` and the person is sent to `/auth/sign-in?error=SessionExpired`.
+- **Two first sign-ins at once** (e.g. two tabs): the second one finds the user the first one created and continues as an existing user.
+- **Invite matching:** emails are compared case-insensitively, and an invite is also applied to someone who signed up (PENDING_ONBOARDING) before being invited. Each invite can be accepted once.

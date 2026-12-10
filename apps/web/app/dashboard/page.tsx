@@ -15,7 +15,7 @@ const maxQueue = Math.max(...queues.map((queue) => queue.open));
 export default async function DashboardPage() {
 	const session = await auth();
 	console.log(session);
-	
+
 	return (
 		<Container className="mx-auto flex max-w-6xl flex-col gap-8 py-8 md:py-10">
 			<MFlex

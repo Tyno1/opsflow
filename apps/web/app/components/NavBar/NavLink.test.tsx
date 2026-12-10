@@ -19,9 +19,9 @@ describe("NavLink", () => {
 	it("does not mark inactive routes as current", () => {
 		render(<NavLink href="/pricing">Pricing</NavLink>);
 
-		expect(
-			screen.getByRole("link", { name: "Pricing" }),
-		).not.toHaveAttribute("aria-current");
+		expect(screen.getByRole("link", { name: "Pricing" })).not.toHaveAttribute(
+			"aria-current",
+		);
 	});
 
 	it("renders the emphasis sign-in style", () => {

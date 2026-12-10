@@ -5,13 +5,18 @@ import {
 	deleteOrganisationInvite,
 	getOrganisationInvite,
 } from "@/controllers/organization/invite.js";
-import authMiddleware from "@/middleware/auth-middleware.js";
+import { authenticate } from "@/middleware/authenticate.js";
+import { requireMember } from "@/middleware/requireMember.js";
 
 const router = express.Router();
 
-router.post("/bootstrap", authMiddleware, bootstrapOrganization);
-router.post("/invites", authMiddleware, createOrganisationInvite);
-router.get("/invites", authMiddleware, getOrganisationInvite);
-router.delete("/invites/:inviteId", authMiddleware, deleteOrganisationInvite);
+router.use(authenticate);
+
+router.post("/bootstrap", bootstrapOrganization);
+
+const inviteAdmins = requireMember("OWNER", "ADMIN");
+router.post("/invites", inviteAdmins, createOrganisationInvite);
+router.get("/invites", inviteAdmins, getOrganisationInvite);
+router.delete("/invites/:inviteId", inviteAdmins, deleteOrganisationInvite);
 
 export default router;

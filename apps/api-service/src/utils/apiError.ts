@@ -48,10 +48,6 @@ export function apiError(
 	return new ApiError(statusOrDef, message ?? "");
 }
 
-/**
- * The app's single error handler (registered last in index.ts). Express 5
- * forwards errors thrown in async handlers here, so routes need no try/catch.
- */
 export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
 	if (res.headersSent) {
 		next(error);
@@ -68,7 +64,6 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
 		return;
 	}
 
-	// Request input that fails its contract schema (zX.parse in a controller).
 	if (error instanceof ZodError) {
 		res
 			.status(400)

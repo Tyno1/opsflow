@@ -32,6 +32,7 @@ The server starts at [http://localhost:4000](http://localhost:4000). All routes 
 | `generate` | Generate the Prisma client (`src/generated/prisma`) |
 | `migration:create` | Create a migration without applying it |
 | `migrate` | Apply pending migrations (`prisma migrate deploy`) |
+| `test` / `test:watch` | Integration tests against a real Postgres (needs `TEST_DATABASE_URL`, see [Tests](#tests)) |
 
 ## Environment
 
@@ -40,8 +41,8 @@ Copy `.env.example` to `.env`.
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `DATABASE_URL` | yes | — | Local PostgreSQL connection string |
-| `AUTH_CIAM_TENANT_ID` | yes | — | Entra ID (CIAM) tenant used to verify ID tokens |
-| `AUTH_ENTRA_ID_CLIENT_ID` | yes | — | Expected token audience (the web app's client ID) |
+| `AUTH_CIAM_TENANT_ID` | yes | — | Entra ID (CIAM) tenant used to verify tokens |
+| `AUTH_API_AUDIENCE` | yes | — | Accepted access-token audience: the app registration's client ID (comma-separated if more than one) |
 | `ALLOWED_ORIGINS` | no | none | Comma-separated CORS origins, e.g. `http://localhost:3000` |
 | `PORT` | no | `4000` | Server port |
 | `LOG_LEVEL` | no | `info` | pino log level |
@@ -71,9 +72,12 @@ npx prisma studio
 
 ```
 src/
-├── index.ts              # app setup; errorHandler is registered last
+├── index.ts              # starts the server
+├── app.ts                # Express app; errorHandler is registered last
 ├── routes/               # path → middleware → controller
-├── middleware/           # auth: verifies the bearer ID token, sets req.auth
+├── middleware/
+│   ├── authenticate.ts   # verifies the bearer token, sets req.auth (who)
+│   └── requireMember.ts  # loads the ACTIVE member + role, sets req.actor (what)
 ├── controllers/          # validate input, call a service, send the response
 ├── services/             # business logic and Prisma queries
 ├── db/public-selects.ts  # Prisma selects that match the contract models
@@ -86,16 +90,24 @@ src/
 
 Request types and schemas come from `@repo/dtos`, which is generated from the spec. Don't write DTOs by hand.
 
-**Controllers** validate with the generated Zod schema and respond with `sendJson`. They have no `try/catch`: Express 5 forwards errors from async handlers to `errorHandler`.
+**Routes** declare who may call them. `authenticate` checks the token; `requireMember(...roles)` loads the caller from the database and rejects anyone who isn't an ACTIVE member of an organization with one of those roles (so onboarding and deactivated users are refused):
+
+```ts
+router.use(authenticate);
+router.post("/invites", requireMember("OWNER", "ADMIN"), createOrganisationInvite);
+```
+
+**Controllers** validate with the generated Zod schema and respond with `sendJson`. They have no `try/catch`: Express 5 forwards errors from async handlers to `errorHandler`. They read the caller with `getAuthorizedMember(req)` (or `getVerifiedClaims(req)` on routes without `requireMember`).
 
 ```ts
 export async function createOrganisationInvite(req: Request, res: Response) {
-	if (!req.auth) throw apiError(401, "Unauthorized, bearer token is required");
 	const body = zPostOrganizationsInvitesBody.parse(req.body);
-	const invite = await createOrganizationInvite(req.auth, body);
+	const invite = await createOrganizationInvite(getAuthorizedMember(req), body);
 	sendJson(res, 201, zPostOrganizationsInvitesResponse, invite);
 }
 ```
+
+**Tenant scoping.** Every tenant-scoped service takes the `Actor` and filters every query by `actor.organizationId`. The organization never comes from the URL, body or query. Each new endpoint gets a test in `test/` proving another organization's data is invisible to it.
 
 **Services** query with a public select, so only the contract's fields leave the database:
 
@@ -123,9 +135,20 @@ export const userPublicSelect = { id: true, /* … every User field */ }
 3. If it returns a new model, add a public select to `db/public-selects.ts`.
 4. Write the service, then the controller (`zXxx.parse` → service → `sendJson`), then the route.
 
+## Tests
+
+Integration tests in `test/` call the real Express app and a real Postgres database. Only Entra token verification is replaced: a test token is the base64url-encoded claims (see `test/setup.ts`).
+
+```sh
+createdb opsflow_test   # once
+TEST_DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/opsflow_test" npm test
+```
+
+Every test wipes the database, so `TEST_DATABASE_URL` must name a separate database whose name contains `test`; the run refuses anything else. Migrations are applied automatically at the start of each run. CI runs the same tests against a Postgres service.
+
 ## Health check
 
 ```sh
 curl http://localhost:4000/v1/health
-# {"status":"ok"}
+# {"status":"ok"}  (503 {"status":"unavailable"} if the database is unreachable)
 ```

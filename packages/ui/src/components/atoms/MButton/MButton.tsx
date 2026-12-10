@@ -18,7 +18,7 @@ export const MButton = ({
 	className,
 	...props
 }: MButtonProps) => {
-    const defaultStyle = "cursor-pointer";
+	const defaultStyle = "cursor-pointer";
 
 	const leading = loading ? (
 		<LoaderCircleIcon className="animate-spin" aria-hidden="true" />

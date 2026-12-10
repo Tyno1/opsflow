@@ -1,7 +1,4 @@
-# This workflow will do a clean installation of node dependencies, cache/restore them, build the source code and run tests across different versions of node
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-nodejs
-
-name: Test and Build CI
+name: CI
 
 on:
   push:
@@ -10,20 +7,51 @@ on:
     branches: [ "main" ]
 
 jobs:
-  test:
+  verify:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [24.22.1]
-        # See supported Node.js release schedule at https://nodejs.org/en/about/releases/
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: opsflow
+          POSTGRES_PASSWORD: opsflow
+          POSTGRES_DB: opsflow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U opsflow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      TEST_DATABASE_URL: postgresql://opsflow:opsflow@localhost:5432/opsflow_test
 
     steps:
-    - uses: actions/checkout@v4
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v4
-      with:
-        node-version: ${{ matrix.node-version }}
-        cache: 'npm'
-    - run: npm ci
-    - run: npm test
-    - run: npm run build --if-present
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+
+      - run: npm ci
+
+      - name: Generate code (API contract types and Prisma client)
+        run: npm run gen
+
+      - name: Generated contract code matches openapi.yaml
+        run: git diff --exit-code -- packages/dtos/src/generated
+
+      - name: Lint and format
+        run: npx biome ci .
+
+      - name: Type check
+        run: npm run check-types
+
+      - name: Tests (web unit tests, API integration tests against Postgres)
+        run: npm test
+
+      - name: Build
+        run: npm run build

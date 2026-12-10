@@ -4,7 +4,15 @@ import { requireEnv } from "@/utils/requireEnv.js";
 
 const ciamTenantId = requireEnv("AUTH_CIAM_TENANT_ID");
 const issuer = `https://${ciamTenantId}.ciamlogin.com/${ciamTenantId}/v2.0`;
-const audience = requireEnv("AUTH_ENTRA_ID_CLIENT_ID");
+const audience = requireEnv("AUTH_API_AUDIENCE")
+	.split(",")
+	.map((value) => value.trim())
+	.filter(Boolean);
+/**
+ * The web app and the API share one app registration, so ID tokens carry the
+ * same audience as access tokens. Only access tokens have this scope.
+ */
+const REQUIRED_SCOPE = "access";
 const jwks = createRemoteJWKSet(
 	new URL(
 		`https://${ciamTenantId}.ciamlogin.com/${ciamTenantId}/discovery/v2.0/keys`,
@@ -38,16 +46,20 @@ function parseEntraIdClaims(payload: JWTPayload): EntraIdClaims {
 			? payload.name
 			: email;
 
-	return { email, oid, name };
+	return { email: email.toLowerCase(), oid, name };
 }
 
-async function verifyEntraIdToken(idToken: string): Promise<JWTPayload> {
-	const { payload } = await jwtVerify(idToken, jwks, { issuer, audience });
+async function verifyEntraIdToken(token: string): Promise<JWTPayload> {
+	const { payload } = await jwtVerify(token, jwks, { issuer, audience });
+	const scopes = typeof payload.scp === "string" ? payload.scp.split(" ") : [];
+	if (!scopes.includes(REQUIRED_SCOPE)) {
+		throw apiError(401, `Token is missing the "${REQUIRED_SCOPE}" scope`);
+	}
 	return payload;
 }
 
-async function syncSession(idToken: string): Promise<EntraIdClaims> {
-	return parseEntraIdClaims(await verifyEntraIdToken(idToken));
+async function verifyBearerToken(token: string): Promise<EntraIdClaims> {
+	return parseEntraIdClaims(await verifyEntraIdToken(token));
 }
 
-export { type EntraIdClaims, syncSession };
+export { type EntraIdClaims, verifyBearerToken };

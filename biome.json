@@ -28,6 +28,15 @@
 			"formatter": {
 				"enabled": false
 			}
+		},
+		{
+			"includes": ["signin.css"],
+			"linter": {
+				"enabled": false
+			},
+			"formatter": {
+				"enabled": false
+			}
 		}
 	],
 	"javascript": {

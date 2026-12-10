@@ -1,15 +1,13 @@
 import { zPostAuthSessionResponse } from "@repo/dtos/validation";
 import type { Request, Response } from "express";
+import { getVerifiedClaims } from "@/middleware/authenticate.js";
 import { provisionAuthSession } from "@/services/auth/provision.js";
-import { apiError } from "@/utils/apiError.js";
 import { sendJson } from "@/utils/sendJson.js";
 
 export async function validateSession(req: Request, res: Response) {
-	if (!req.auth) {
-		throw apiError(401, "Unauthorized, bearer token is required");
-	}
-
-	const { statusCode, ...session } = await provisionAuthSession(req.auth);
+	const { statusCode, ...session } = await provisionAuthSession(
+		getVerifiedClaims(req),
+	);
 
 	sendJson(res, statusCode, zPostAuthSessionResponse, session);
 }
