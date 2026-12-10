@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SIGN_IN_PATH } from "@/lib/rbac/route-access";
 import { ThemeToggle } from "../ThemeToggle";
 import NavLink from "./NavLink";
 
@@ -24,7 +25,7 @@ export default function NavBar() {
 						</li>
 					))}
 					<li>
-						<NavLink href="/auth/sign-in" variant="emphasis">
+						<NavLink href={SIGN_IN_PATH} variant="emphasis">
 							Sign in
 						</NavLink>
 					</li>

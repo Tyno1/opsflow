@@ -13,18 +13,10 @@ export class ApiError extends Error {
 	readonly status: number;
 	readonly code?: string;
 
-	constructor(status: number, message: string);
-	constructor(def: ApiErrorDefinition);
-	constructor(statusOrDef: number | ApiErrorDefinition, message?: string) {
-		if (typeof statusOrDef === "object") {
-			super(statusOrDef.message);
-			this.status = statusOrDef.status;
-			this.code = statusOrDef.code;
-		} else {
-			super(message ?? "");
-			this.status = statusOrDef;
-		}
-
+	constructor({ status, message, code }: ApiErrorDefinition) {
+		super(message);
+		this.status = status;
+		this.code = code;
 		this.name = "ApiError";
 	}
 
@@ -41,17 +33,13 @@ export function apiError(
 	statusOrDef: number | ApiErrorDefinition,
 	message?: string,
 ): ApiError {
-	if (typeof statusOrDef === "object") {
-		return new ApiError(statusOrDef);
-	}
-
-	return new ApiError(statusOrDef, message ?? "");
+	return new ApiError(
+		typeof statusOrDef === "object"
+			? statusOrDef
+			: { status: statusOrDef, message: message ?? "" },
+	);
 }
 
-/**
- * The app's single error handler (registered last in index.ts). Express 5
- * forwards errors thrown in async handlers here, so routes need no try/catch.
- */
 export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
 	if (res.headersSent) {
 		next(error);
@@ -68,7 +56,6 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
 		return;
 	}
 
-	// Request input that fails its contract schema (zX.parse in a controller).
 	if (error instanceof ZodError) {
 		res
 			.status(400)

@@ -18,40 +18,36 @@ department, with role-based access, ITIL-aligned ticket classification
 (type, department, category, subcategory), and AI-assisted triage,
 reply suggestions, and thread summarization within each org.
 
-This is deliberately **B2B only**, not B2B2C. An earlier draft of this
-PRD considered supporting external customer-facing support too (e.g.
-for a small e-commerce company without a dedicated support team), but
-that segment is already dominated by cheap, deeply-integrated
-incumbents (Gorgias for Shopify/e-commerce specifically, Zendesk
-generally) whose core value is commerce-platform integration this
-project doesn't build. Internal ITSM for small-to-mid companies is the
-comparatively less saturated, more differentiated angle, and every
-architectural pattern this project set out to demonstrate
-(multi-tenancy, RBAC, async AI, event-driven notifications) survives
-fully intact with this narrower scope. Nothing was lost by cutting the
-external-facing surface, only infra-heavy stretch work (custom domains,
-external branding) that existed solely to serve it.
+This is deliberately **B2B only**: every user is an employee of the
+organization or a contractor it invites. External customer-facing
+support is a segment dominated by cheap, deeply-integrated incumbents
+(Gorgias for Shopify/e-commerce, Zendesk generally) whose core value is
+commerce-platform integration this project doesn't build. Internal ITSM
+for small-to-mid companies is the less saturated, more differentiated
+angle, and it exercises every architectural pattern this project sets
+out to demonstrate (multi-tenancy, RBAC, async AI, event-driven
+notifications).
 
-Tenancy is resolved two ways depending on context: explicitly via
-subdomain for anyone already on an org-specific URL, and implicitly via
-verified email domain matching for anyone landing on a generic login
-page. Every person (Owner, Admin, Agent, Requester, or Vendor) flows
-through the same Entra ID identity layer and the same invite-or-domain-
-match trust model; there is no separate public self-service flow, since
-everyone using this product has a real relationship to the org (an
-employee, or an invited contractor).
+Everyone signs in at one address (`app.opsflow.com`), and a person's
+organization comes from their own user record, never from the URL.
+Joining an existing organization is invite-only: someone with no invite
+creates a new organization and becomes its Owner. Every person (Owner,
+Admin, Specialist or Requester) flows through the same Entra ID identity
+layer and the same invite-based trust model; there is no public self-service flow, since everyone using
+this product has a real relationship to the org (an employee, or an
+invited contractor).
 
 **Why this project:** demonstrates multi-tenancy, RBAC, real-time
 systems, applied AI, and ITIL-aligned service-desk design in one
 cohesive domain. Specifically:
 
 - **Multi-tenancy**: org-scoped data isolation enforced at the API layer
-  (not just hidden in the UI), two independent tenant-resolution paths
-  (URL and verified domain), and a unified provisioning model (invite
-  or domain-match) applied consistently across every role.
-- **RBAC**: five-role, three-status model (Owner/Admin/Agent/Requester/
-  Vendor, plus Pending Approval and Deactivated statuses) enforced
-  server-side.
+  (not just hidden in the UI), with the organization always derived
+  from the signed-in user, and a single invite-based provisioning
+  model applied consistently across every role.
+- **RBAC**: four-role model (Owner/Admin/Specialist/Requester) plus a
+  user status lifecycle (Pending Onboarding, Active, Deactivated)
+  enforced server-side.
 - **Service-desk taxonomy**: ITIL-aligned `TicketType` plus an org-
   configurable Department → Category → Subcategory tree, modeled as
   real relational tables rather than a generic reference-data table,
@@ -70,8 +66,8 @@ managed identity, vector search, event-driven AI jobs).
 
 - Ship a live, deployed, portfolio-ready application, not just
   local-only code
-- Demonstrate real architectural judgment: multi-tenancy with two
-  independent tenant-resolution paths (URL, verified domain), RBAC
+- Demonstrate real architectural judgment: multi-tenancy with
+  tenant context derived from the signed-in user, RBAC
   enforced at the API layer, async/event-driven design, security
   (managed identity auth, no stored credentials)
 - Demonstrate a realistic ITSM ticket taxonomy (type, department,
@@ -85,8 +81,7 @@ managed identity, vector search, event-driven AI jobs).
 **Non-goals (explicitly out of scope for this project):**
 - Billing/payments
 - External customer-facing support portal, per-tenant branding, and
-  custom domain hosting, cut from scope during the B2B pivot; see
-  Section 7 for the reasoning
+  custom domain hosting; see Section 7 for the reasoning
 - Mobile native apps
 - SLA/escalation automation beyond a basic sentiment flag
 - Supporting non-English languages
@@ -97,13 +92,12 @@ managed identity, vector search, event-driven AI jobs).
 
 | Role | Who | How they're provisioned |
 |---|---|---|
-| **Owner** | First person at a company to sign up; full control | Bootstrap (no invite, no domain match) or promoted by another Owner |
-| **Admin** | Manages team, settings, domains, taxonomy; sees all tickets | Invited by an Owner/Admin, or domain-matched + approved |
-| **Agent** | Handles assigned/team tickets | Invited by an Owner/Admin, or domain-matched + approved |
-| **Requester** | Any other internal employee (Sales, HR, Finance, etc.) raising tickets to a service team | Invited by an Owner/Admin, or domain-matched + approved (same mechanism as staff, since requesters are colleagues with a company email, not external customers) |
-| **Vendor** | External contractor with limited access to specific tickets they're helping resolve | Invite-only, always, never domain-matched, since a vendor's email domain has no relationship to the org. Included for future flexibility; low-priority/stretch scope for this build |
+| **Owner** | First person at a company to sign up; full control | Bootstrap (signs in with no invite, then creates the org) or promoted by another Owner |
+| **Admin** | Manages team, settings, domains, taxonomy; sees all tickets | Invited by an Owner/Admin |
+| **Specialist** | A member of an internal service team (IT support, HR advisor, facilities) who works and resolves tickets routed to that team | Invited by an Owner/Admin |
+| **Requester** | Any other person in the org (Sales, Finance, etc.) raising tickets to a service team | Invited by an Owner/Admin (same mechanism as staff, since requesters are colleagues, not external customers) |
 | *(separate entity, not a tenant role)* **PlatformUser** | The operator's own internal staff needing cross-org access (support/ops/platform admin) | Provisioned out of band, authenticated via a separate locked-down Entra ID app registration; access to any specific org's data requires an explicit, time-boxed, audited `PlatformAccessSession`, never a standing permission |
-| *(internal status)* **Pending Approval** | Domain-matched user awaiting an Admin/Owner to assign a real role | Automatic; not a selectable role, a holding state |
+| *(internal status)* **Pending Onboarding** | Signed in with no invite; has no org yet | Automatic; resolved when they create an org (`POST /organizations/bootstrap`) and become its Owner |
 | *(internal status)* **Deactivated** | Any role, soft-removed from the org | Set via `DELETE /users/{userId}` (Owner only); preserves ticket/comment history, revokes access |
 
 Full permission matrix (ticket visibility, org settings, user management)
@@ -120,27 +114,26 @@ before final polish."**
 
 ### P0 (Core platform, non-negotiable)
 - [ ] Org sign-up / bootstrap flow (first user becomes Owner)
-- [ ] Invite flow (email + role, invite-gated join), applying uniformly to Owner/Admin/Agent/Requester/Vendor
-- [ ] Domain-matching flow (verified domain, pending-approval to admin approval), applying to Owner/Admin/Agent/Requester; not used for Vendor
+- [ ] Invite flow (email + role, invite-gated join, expiring), applying uniformly to Admin/Specialist/Requester; Owner is never granted by invite
 - [ ] Authentication via Microsoft Entra ID External ID (no stored passwords)
-- [ ] RBAC enforcement at the API layer (not just hidden UI): requester sees own tickets only, agent sees assigned/team, admin/owner sees all. Org context is always derived server-side from the authenticated token, never accepted as a client-supplied parameter, so cross-org data leakage is architecturally prevented, not just permission-checked
+- [ ] RBAC enforcement at the API layer (not just hidden UI): requester sees own tickets only, specialist sees assigned/team, admin/owner sees all. Org context is always derived server-side from the authenticated token, never accepted as a client-supplied parameter, so cross-org data leakage is architecturally prevented, not just permission-checked
 - [ ] Ticket CRUD: create, view, update status/priority/assignment
-- [ ] Ticket taxonomy: `TicketType` (ITIL-aligned) plus org-configurable Department/Category/Subcategory with full CRUD. This is core to the redesign's premise (proper routing across departments), not a stretch feature
+- [ ] Ticket taxonomy: `TicketType` (ITIL-aligned) plus org-configurable Department/Category/Subcategory with full CRUD. This is core to the product's premise (proper routing across departments), not a stretch feature
 - [ ] Comments on tickets, including internal-notes-only-visible-to-staff
 - [ ] Responsive frontend covering: login, ticket list, ticket detail, create ticket, basic admin user list, taxonomy management screen
 
 ### P1 (Differentiators)
 - [ ] Real-time ticket/comment updates (WebSockets)
 - [ ] AI ticket classification on creation (type, department, category, subcategory, priority, sentiment: the full taxonomy, not just a flat category tag)
-- [ ] AI "suggest a reply" for agents
+- [ ] AI "suggest a reply" for specialists
 - [ ] AI thread summarization for long tickets
-- [ ] Admin analytics dashboard (tickets by status/department, avg resolution time, agent load)
-- [ ] Email notifications (Azure Communication Services Email, triggered by a dedicated Function subscribed to Event Grid `ticket.*` events; suppressed when the recipient is already connected via WebSocket to avoid double-notifying; covers status changes, agent replies, ticket assignment, and invites; no user-configurable preferences in v1)
+- [ ] Admin analytics dashboard (tickets by status/department, avg resolution time, specialist load)
+- [ ] Email notifications (Azure Communication Services Email, triggered by a dedicated Function subscribed to Event Grid `ticket.*` events; suppressed when the recipient is already connected via WebSocket to avoid double-notifying; covers status changes, specialist replies, ticket assignment, and invites; no user-configurable preferences in v1)
 
 ### P2 (Stretch)
 - [ ] Semantic "similar past tickets" search via pgvector
-- [ ] Domain verification self-serve UI (DNS TXT check) with clear pending/verified states
-- [ ] Vendor role: invite flow, restricted ticket visibility (only tickets they're explicitly attached to). Included in the role model now for future flexibility, but low-priority to actually build
+- [ ] Domain verification self-serve UI (DNS TXT check) with clear pending/verified states. Not used for sign-in; reserved for a future "verified org" badge
+- [ ] External collaborator access: an invited outsider (e.g. a supplier's engineer) who can see and reply on only the specific tickets they are attached to, never internal notes. Needs its own role and a ticket-level access rule
 - [ ] Platform-level super user (PlatformUser + PlatformAccessSession): schema and API design fully specified in the architecture doc. Full implementation (admin console, reason-capture UI, org-facing access-transparency dashboard) is stretch; the design itself, not a polished UI around it, is what matters for this project's scope
 - [ ] Cosmos DB vector-search side-by-side implementation (exam practice, not core to the app)
 - [ ] Dark mode
@@ -150,32 +143,45 @@ before final polish."**
 
 ## 5. Key User Flows
 
-**Owner bootstrap:** visits generic login → signs in via Entra ID (new
-account) → no invite, no domain match → new org created, becomes Owner →
-lands on empty dashboard, prompted to invite teammates, configure org
-settings, and set up an initial department/category taxonomy.
+**Owner bootstrap:** visits `app.opsflow.com` → signs in via Entra ID
+(new account) → no invite → user created as `PENDING_ONBOARDING` with
+no org → onboarding screen: types the company name and picks a handle,
+a short unique name such as `acme` (`POST /organizations/bootstrap`) →
+org
+created, becomes its ACTIVE Owner → lands on an empty dashboard,
+prompted to invite teammates, configure org settings, and set up an
+initial department/category taxonomy. If the handle is taken, they
+pick another. If a colleague already created an org for the same
+company email domain, they are told to ask that colleague for an invite
+instead. The onboarding screen also tells anyone joining an existing
+company to ask their admin for an invite.
 
-**Invited user (any role: Owner/Admin/Agent/Requester/Vendor):**
-receives invite email → clicks link → signs in via Entra ID →
-`/auth/session` matches pending invite → joins with assigned role
-immediately → Requester/Agent/Admin land on a ticket queue scoped to
-their role; Vendor lands on a restricted view of only the tickets
-they're attached to.
+**Invited user (Admin/Specialist/Requester; Owner is never granted
+by invite):** an ACTIVE Owner or Admin creates an invite (email + role,
+with an expiry) → the person receives the invite email → clicks link →
+signs in via Entra ID → `/auth/session` matches the unexpired pending
+invite for their email → joins with the assigned role immediately, and
+the invite is marked accepted → lands on a ticket view scoped to their
+role: their own tickets (Requester), their team's queue (Specialist),
+or everything in the org (Admin).
 
-**Domain-matched user (Owner/Admin/Agent/Requester, not Vendor):**
-signs in via Entra ID on generic login page (no invite) → email domain
-matches a verified `OrganizationDomain` → created as `PENDING_APPROVAL`
-→ sees a "waiting for approval" screen → an Admin approves and assigns
-a role → user gains access on next session check.
+**Returning user:** signs in → `/auth/session` finds their existing
+record and returns it unchanged → lands where their status points:
+dashboard (ACTIVE), or onboarding (PENDING_ONBOARDING, still has no
+org).
+
+**Deactivated user:** signs in → `/auth/session` refuses with 403
+`ACCOUNT_DEACTIVATED` → no session is established and no organization
+data is returned; their tickets and comments stay in place.
 
 **Requester submitting a ticket:** logs in (same login as everyone
 else) → creates a ticket, optionally picking a department directly, or
 leaving it for AI to suggest → AI classifies the ticket in the
 background (type, department, category, subcategory, priority,
-sentiment) → sees ticket status update in real time as an agent
+sentiment) → sees ticket status update in real time as a specialist
 responds.
 
-**Agent handling a ticket:** opens assigned ticket → sees AI-suggested
+**Specialist handling a ticket:** opens assigned ticket → sees AI-suggested
 classification across all four taxonomy dimensions (editable, a
 manual edit writes a new `TicketClassification` row with
 `source: MANUAL`) → reads AI thread summary if the thread is long →
@@ -195,48 +201,47 @@ sees the update live.
     requester's tickets within their own org
   - A staff member from Org A cannot access Org B's tickets even with a
     valid, correctly-scoped token
-  - The domain-matching approval flow is demonstrated end-to-end (a
-    user lands as PENDING_APPROVAL, an Admin approves them, access is
-    granted), not just the invite-based path, since both are P0
+  - The invite flow is demonstrated end-to-end: an Admin invites a
+    colleague, who signs in at the shared address and lands directly in
+    the right organization with the invited role
   - The ticket taxonomy is demonstrably org-specific: two demo orgs
     with different department/category sets, confirming neither leaks
     into the other
 - At least the P0 list fully complete; P1 AI features functional even if not exhaustive
 - Deployment pipeline exists (CI runs tests/lint on PR, deploy on merge to main)
 - Can explain, in an interview, every major architectural decision and
-  its trade-off (why Entra ID over custom auth, why domain-matching
-  requires approval, why Service Bus over inline AI calls, why the B2B
-  scope was chosen over B2B2C, why Department/Category/Subcategory are
+  its trade-off (why Entra ID over custom auth, why one shared app
+  address with tenancy taken from the user, why joining is invite-only,
+  why tenancy is never inferred from an email domain,
+  why Service Bus over inline AI calls, why the scope is
+  internal B2B only, why Department/Category/Subcategory are
   real tables rather than a generic reference-data table, etc.)
 
 ---
 
 ## 7. Decisions
 
-- [x] **Scope: B2B internal service desk, not B2B2C external support.**
-  Considered supporting external customer-facing support too (e.g. for
-  small e-commerce companies without a dedicated support team), but
-  that segment is already dominated by cheap, deeply-integrated
-  incumbents (Gorgias for e-commerce specifically, Zendesk generally)
-  whose value comes from commerce-platform integration this project
-  doesn't build. A generic ticketing tool wouldn't actually compete for
-  that customer. Internal ITSM is the less saturated, more
-  differentiated angle, and every core architectural pattern
-  (multi-tenancy, RBAC, async AI, event-driven notifications) survives
-  fully intact with the narrower scope. This cut removed custom-domain
-  hosting, external org branding, and the public customer self-service
-  flow entirely (see the architecture doc's git history or prior
-  versions of this PRD for the removed design, if kept under version
-  control).
-- [x] **Role model: Requester replaces Customer; Vendor added.**
-  Requesters are internal employees from any department (not external
-  customers), so they're provisioned through the same invite-or-domain-
-  match flow as staff, not a separate public sign-up. Vendor is
-  included in the role enum for future flexibility (external
-  contractors needing limited ticket access is a realistic future need)
-  but is explicitly low-priority/stretch scope for this build, and is
-  always invite-only, never domain-matched, since a vendor's email
-  domain has no relationship to the org.
+- [x] **Scope: internal B2B service desk only.** External
+  customer-facing support is dominated by cheap, deeply-integrated
+  incumbents (Gorgias for e-commerce, Zendesk generally) whose value
+  comes from commerce-platform integration this project doesn't build;
+  a generic ticketing tool wouldn't compete for that customer. Internal
+  ITSM is the less saturated, more differentiated angle and exercises
+  every core architectural pattern (multi-tenancy, RBAC, async AI,
+  event-driven notifications). Consequently there is no public customer
+  self-service flow, no custom-domain hosting and no per-tenant
+  branding: nothing needs to look like the tenant's brand or be served
+  from the tenant's own domain.
+- [x] **Role model: four roles, named for the job.** Owner, Admin,
+  Specialist and Requester describe what a person does in the service
+  desk, not their employment type: a contractor who raises tickets is a
+  Requester, and a contractor on the IT team who works tickets is a
+  Specialist. "Specialist" is used rather than the help-desk term
+  "agent" to avoid confusion with the product's AI features.
+  Requesters are colleagues, not external customers, so they're
+  provisioned through the same invite flow as everyone
+  else. Ticket-scoped access for outsiders is a separate capability
+  (P2) that will get its own role when built.
 - [x] **Platform-level super user: separate `PlatformUser` entity, not
   a `SUPER_ADMIN` role value.** Every tenant role is scoped to exactly
   one `organizationId`, which is the mechanism the entire tenant-
@@ -251,28 +256,69 @@ sees the update live.
   Owner) rather than a standing permission. Full implementation is
   P2/stretch; the design is fully specified now.
 - [x] **Ticket taxonomy: real Department/Category/Subcategory tables,
-  not a generic `RefData` reference table.** Considered a single
-  self-referencing reference-data table (one CRUD implementation,
-  trivially extensible to new types) against three real Prisma-backed
-  entities. Chosen the real-tables approach because the hierarchy is
+  not a generic `RefData` reference table.** A single self-referencing
+  reference-data table would give one CRUD implementation and easy
+  extension to new types; three real Prisma-backed entities are used
+  instead because the hierarchy is
   fixed and known (always exactly Department → Category → Subcategory,
   matching ITIL/service-desk best practice of capping category depth at
   two levels). RefData's main advantage doesn't apply to a shape that
   doesn't grow, and real foreign keys let Postgres enforce "a Category's
   parent must be a Department" for free, instead of that becoming
   application-level validation maintained by hand.
-- [x] **Domain-matched staff approval:** always require manual Admin/Owner
-  approval for now. Auto-approval for verified domains is a future
-  consideration once the product has real scale to justify the added
-  automation and risk.
-- [x] **Tenant routing:** subdomain per org
-  (`acme.yourapp.com`), not path-based. Chosen for cleaner session/cookie
-  isolation per tenant, a 1:1 mapping to the existing `organizationSubdomain`
-  design, and because it reads as a more production-grade multi-tenant
-  SaaS than a path parameter. `app.yourapp.com` is reserved as the
-  generic login page for the domain-matching fallback flow.
-  Requires wildcard DNS (`*.yourapp.com`) and a wildcard SSL cert; local
-  dev uses `acme.localhost:3000`.
+- [x] **One app address; tenancy comes from the user.** Every
+  organization uses `app.opsflow.com` (the marketing site is
+  `opsflow.com`). After sign-in, the API loads the user's record and
+  every query is scoped to that record's organization; the URL and
+  request parameters never select an organization. This keeps
+  isolation in one place, and avoids wildcard DNS and certificates,
+  cross-subdomain cookies, and per-tenant sign-in redirect addresses
+  (Entra ID does not accept wildcard redirect URIs). The header shows
+  the organization's name so people know whose workspace they are in.
+- [x] **Organizations have a handle.** A short, unique name chosen at
+  creation (e.g. `acme`): lowercase letters, digits and hyphens, 3–40
+  characters. It is an identifier, not part of a URL, and is available
+  for future uses such as readable links or "request to join by
+  handle".
+- [x] **Joining is invite-only (first version).** A person joins an
+  existing organization only through an invite; someone without one
+  can only create a new organization. Tenancy is never inferred from
+  an email domain. A "request to join by handle" flow, with
+  Admin/Owner approval, can be added later if customers ask for it.
+- [x] **A user belongs to one organization.** Each identity maps to one
+  user record with one `organizationId`. Someone working for two
+  customer organizations needs two accounts. Supporting several would
+  need an organization-membership table and a switcher in the header.
+- [x] **Sign-in resolution order.** On every sign-in the API checks, in
+  order: an existing user (returned as-is; DEACTIVATED is refused with
+  403), then an unexpired pending invite for the email (joins ACTIVE
+  with the invited role), and otherwise creates a PENDING_ONBOARDING
+  user with no organization. An invite is checked first and unconditionally
+  because it is the strongest signal that a person belongs to an org.
+  The user row is created on the first sign-in so that every
+  authenticated session is backed by a real record.
+- [x] **Organization creation is an explicit second step.** A
+  PENDING_ONBOARDING user names their company and picks a handle
+  (`POST /organizations/bootstrap`); the backend never derives these
+  from personal sign-up details. In the same transaction the org is
+  created, the user becomes its ACTIVE Owner, and the owner's email
+  domain is registered as an unverified `OrganizationDomain`.
+- [x] **`OrganizationDomain` is a uniqueness guard.** Each domain belongs
+  to at most one organization, so a second person from the same company
+  bootstrapping moments later gets a 409 and is asked to get an invite
+  from a colleague, rather than creating a duplicate org or being
+  silently joined to one they didn't ask for. Free email providers
+  (gmail.com, outlook.com, etc.) are never registered, since they are
+  shared by unrelated people. DNS-TXT verification of a domain is a
+  reserved capability (e.g. a future "verified org" badge) and is not
+  used for sign-in.
+- [x] **Ownership.** An organization may have several Owners and always
+  keeps at least one ACTIVE Owner. OWNER is obtained only by creating
+  the organization or by being promoted by an existing Owner. It is
+  never granted by invite, and an Admin can neither grant
+  OWNER nor change an Owner's role, so an Admin cannot escalate to
+  ownership. The last ACTIVE Owner cannot be demoted or deactivated
+  (including by themselves) until another Owner exists.
 - [x] **AI provider:** Azure OpenAI, for ticket classification, reply
   suggestions, and thread summarization. Chosen over the direct OpenAI
   API for two reasons: it's closer to how enterprises actually deploy

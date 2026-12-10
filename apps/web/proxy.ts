@@ -3,69 +3,42 @@ import { NextResponse } from "next/server";
 import type { NextAuthRequest } from "next-auth";
 import { auth } from "@/lib/auth";
 import {
-	DEFAULT_AUTHENTICATED_PATH,
+	canAccess,
 	defaultPathForUser,
 	isPublicPath,
 	matchesPath,
+	needsOnboarding,
 	ONBOARDING_PATH,
-	PENDING_APPROVAL_PATH,
-	ROUTE_ACCESS_RULES,
 	SIGN_IN_PATH,
-} from "./lib/rbac/route-access";
+} from "@/lib/rbac/route-access";
 
 export default auth((req: NextAuthRequest, _event: NextFetchEvent) => {
-	const { pathname } = req.nextUrl;
-
-	if (pathname.startsWith("/api/")) {
-		return NextResponse.next();
-	}
-
+	const { pathname, searchParams } = req.nextUrl;
 	const user = req.auth?.user;
-
-	if (isPublicPath(pathname)) {
-		if (!user) {
-			return NextResponse.next();
-		}
-
-		const destination = defaultPathForUser(user);
-		if (destination !== pathname) {
-			return NextResponse.redirect(new URL(destination, req.url));
-		}
-
-		return NextResponse.next();
-	}
+	const redirectTo = (path: string) =>
+		NextResponse.redirect(new URL(path, req.url));
 
 	if (!user) {
-		return NextResponse.redirect(new URL(SIGN_IN_PATH, req.url));
+		return isPublicPath(pathname)
+			? NextResponse.next()
+			: redirectTo(SIGN_IN_PATH);
 	}
 
-	if (user.needsOnboarding || user.status === "PENDING_ONBOARDING") {
-		if (!matchesPath(pathname, ONBOARDING_PATH)) {
-			return NextResponse.redirect(new URL(ONBOARDING_PATH, req.url));
-		}
-
-		return NextResponse.next();
+	if (user.sessionError) {
+		return pathname === SIGN_IN_PATH &&
+			searchParams.get("error") === user.sessionError
+			? NextResponse.next()
+			: redirectTo(`${SIGN_IN_PATH}?error=${user.sessionError}`);
 	}
 
-	if (user.status === "PENDING_APPROVAL") {
-		if (!matchesPath(pathname, PENDING_APPROVAL_PATH)) {
-			return NextResponse.redirect(new URL(PENDING_APPROVAL_PATH, req.url));
-		}
+	const home = defaultPathForUser(user);
+	if (isPublicPath(pathname)) return redirectTo(home);
 
-		return NextResponse.next();
+	if (needsOnboarding(user) !== matchesPath(pathname, ONBOARDING_PATH)) {
+		return redirectTo(home);
 	}
 
-	if (user.status === "DEACTIVATED") {
-		return NextResponse.redirect(new URL(SIGN_IN_PATH, req.url));
-	}
-
-	const rule = ROUTE_ACCESS_RULES.find((entry) =>
-		matchesPath(pathname, entry.pathPrefix),
-	);
-
-	if (rule && (!user.role || !rule.roles.includes(user.role))) {
-		return NextResponse.redirect(new URL(DEFAULT_AUTHENTICATED_PATH, req.url));
-	}
+	if (!canAccess(user.role, pathname)) return redirectTo(home);
 
 	return NextResponse.next();
 });

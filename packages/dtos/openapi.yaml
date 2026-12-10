@@ -22,6 +22,12 @@ servers:
 
 tags:
   - name: Auth
+    description: >
+      Sign-in is delegated to Microsoft Entra ID External ID. The web app
+      (Auth.js with the Entra ID provider) handles the redirect and receives
+      the ID token; this API never sees or stores a password. These endpoints
+      only turn a validated Entra ID token into an application user with
+      organization and role context.
   - name: Organizations
   - name: Users
   - name: Tickets
@@ -33,99 +39,67 @@ tags:
 
 paths:
   # ---------- AUTH ----------
-  # Authentication itself is delegated to Microsoft Entra ID External ID.
-  # The frontend (MSAL / NextAuth with the Entra ID provider) handles the
-  # actual sign-in redirect and receives an ID/access token directly from
-  # Entra ID — this API never sees or stores a password. These endpoints
-  # only cover what the API itself is responsible for: turning a validated
-  # Entra ID token into an application user record with org/role context.
-  # /auth/session org/role resolution order (see AuthResponse for shape):
-  #   0. A User row already exists for this (identityProvider,
-  #      externalId)? Three possible outcomes, not two:
-  #      a) organizationId is set, status ACTIVE or PENDING_APPROVAL ->
-  #         return the existing user + organization as-is (200).
-  #      b) status PENDING_ONBOARDING (organizationId null) -> return
-  #         { user, organization: null, needsOnboarding: true } (200).
-  #         The frontend redirects to org-creation; nothing further
-  #         happens here until POST /organizations/bootstrap is called.
-  #      c) No row at all for this identity -> fall through to steps 1-3.
-  #   1. Pending Invite for this email? -> join that org, invited role,
-  #      status ACTIVE. Checked first and unconditionally -- an invite is
-  #      the strongest signal (a human already decided this person
-  #      belongs here) and must not depend on subdomain being present.
-  #   2. No invite, organizationSubdomain given? -> resolve org from
-  #      subdomain, create as PENDING_APPROVAL for that org. This is the
-  #      only self-discovery path for an existing org -- email-domain
-  #      matching was removed as a resolution mechanism (an internal
-  #      tool has no anonymous-visitor ambiguity to solve). VENDOR joins
-  #      exclusively via step 1 -- vendors have no relationship to an
-  #      org's subdomain either, and are always explicitly invited.
-  #   3. No invite, no subdomain -> BOOTSTRAP. This does NOT create an
-  #      Organization here. It creates only a User row:
-  #      { organizationId: null, role: null, status: PENDING_ONBOARDING },
-  #      and returns { user, organization: null, needsOnboarding: true }
-  #      (201). The org itself is created later, explicitly, by
-  #      POST /organizations/bootstrap -- the user types their real
-  #      company name and picks a subdomain rather than the backend
-  #      guessing one from their personal name/email. Auto-deriving a
-  #      name/subdomain from personal signup info produces a poor
-  #      result (a name/URL nobody chose) and, more seriously, would
-  #      risk auto-claiming a free/consumer email provider domain
-  #      (gmail.com, etc.) as this org's OrganizationDomain -- see the
-  #      free-provider check on the bootstrap endpoint below for why
-  #      that's avoided entirely.
-  #      Creating the User row immediately, rather than deferring it
-  #      until bootstrap completes, avoids a split-state window where a
-  #      valid NextAuth session exists but no backend User record
-  #      backs it -- every authenticated session always has a real User
-  #      row from the first /auth/session call onward, it may just be
-  #      incomplete (PENDING_ONBOARDING) rather than absent.
-  #
-  #      RBAC middleware must guard on organizationId being null: a
-  #      PENDING_ONBOARDING user is only permitted to call GET /auth/me
-  #      and POST /organizations/bootstrap, nothing else.
-  #
-  #      Note: domain-matching is not used as a login mechanism, so
-  #      OrganizationDomain's DNS-TXT verification flow (claim/verify
-  #      endpoints below) has no consumer that depends on `verified`
-  #      being true -- its only structural purpose is the uniqueness
-  #      constraint enforced by POST /organizations/bootstrap (see that
-  #      endpoint for the conflict-handling behavior). The manual
-  #      claim/verify endpoints are kept as a reserved capability (e.g.
-  #      a future "verified org" badge).
   /auth/session:
     post:
       tags: [ Auth ]
       summary: Exchange a validated Entra ID token for an application session
-      description: >
+      description: |
         Provisions or syncs the local User record for the authenticated Entra ID
-        identity. See the org/role resolution order documented above this path.
-        May return needsOnboarding: true with no organization if this identity
-        has not yet completed org creation — see POST /organizations/bootstrap.
+        identity, and returns it with its organization. The web app calls this
+        right after every Entra ID sign-in.
+
+        Everyone signs in at the same address. The organization is never taken
+        from the URL or the request: it is the organization of the signed-in
+        user's record, and every other endpoint scopes its data the same way.
+
+        **Resolution order** (first match wins):
+
+        | # | Condition | Result | Status |
+        |---|---|---|---|
+        | 0a | User exists, `DEACTIVATED` | 403 `ACCOUNT_DEACTIVATED`, no session | — |
+        | 0b | User exists, `PENDING_ONBOARDING` | `{ user, organization: null }` | 200 |
+        | 0c | User exists, `ACTIVE` | the user and their organization, unchanged | 200 |
+        | 1 | New identity, unexpired `PENDING` invite for this email | joins that org with the invited role, status `ACTIVE`; invite marked `ACCEPTED` | 201 |
+        | 2 | New identity, no invite | `PENDING_ONBOARDING`, `organization: null` | 201 |
+
+        **Why it works this way**
+
+        - **Joining an existing organization is invite-only.** An invite is the
+          one signal that a person belongs to an organization: someone there
+          decided it. A person without one cannot attach themselves to an
+          existing organization; they can only create a new one. Tenancy is never
+          inferred from an email domain. `OrganizationDomain` exists only for the
+          uniqueness check in `POST /organizations/bootstrap`; its claim/verify
+          endpoints are a reserved capability (for example a future "verified
+          org" badge).
+        - **Bootstrap creates a user, not an organization.** Step 2 creates only
+          the User row. The organization is created later by
+          `POST /organizations/bootstrap`, where the person types a real company
+          name and picks a handle, instead of the backend guessing them from
+          personal sign-up details (and risking claiming a free email domain such
+          as gmail.com).
+        - **The User row is created immediately.** Every authenticated session is
+          backed by a real User row from the first call, possibly incomplete
+          (`PENDING_ONBOARDING`), never absent.
+
+        A `PENDING_ONBOARDING` user (organizationId `null`) may only call
+        `GET /auth/me` and `POST /organizations/bootstrap`.
       security:
         - entraBearerAuth: []
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateAuthSessionRequest'
       responses:
         '200':
           description: >
             Existing user synced, application session returned. If status is
-            PENDING_ONBOARDING, organization is null and needsOnboarding is
-            true.
+            PENDING_ONBOARDING, organization is null.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
         '201':
           description: >
-            New user provisioned: ACTIVE via invite, PENDING_APPROVAL via
-            subdomain, or PENDING_ONBOARDING via bootstrap (no organization
-            created yet — organization is null, needsOnboarding is true, see
-            POST /organizations/bootstrap)
+            New user provisioned: ACTIVE via invite, or PENDING_ONBOARDING (no
+            organization yet — organization is null, see POST
+            /organizations/bootstrap)
           content:
             application/json:
               schema:
@@ -192,7 +166,7 @@ paths:
         happen if another person from the same real company already completed
         bootstrap moments earlier. A hard 409 here, rather than silently
         attaching the person to the existing org, respects that the person
-        explicitly typed a specific name and subdomain: silently joining them to
+        explicitly typed a specific name and handle: silently joining them to
         a different org they didn't request would override that stated intent,
         and an error asking them to get an invite from a colleague instead is
         the more honest outcome, while still preventing duplicate orgs for the
@@ -210,7 +184,7 @@ paths:
           description: >
             Organization created, user updated to organizationId set, role:
             OWNER, status: ACTIVE. Response shape matches /auth/session's
-            AuthResponse (needsOnboarding: false).
+            AuthResponse.
           content:
             application/json:
               schema:
@@ -219,8 +193,9 @@ paths:
           description: No PENDING_ONBOARDING User row exists for this identity (e.g.
             already onboarded, or never reached the bootstrap path)
         '409':
-          description: subdomain already taken, or the email's domain is already claimed
-            by another organization
+          description: >
+            The handle is already taken, or the email's domain is already
+            claimed by another organization
       x-required-roles: []
       x-required-user-status:
         - PENDING_ONBOARDING
@@ -241,9 +216,8 @@ paths:
       x-required-roles:
         - OWNER
         - ADMIN
-        - AGENT
+        - SPECIALIST
         - REQUESTER
-        - VENDOR
 
     patch:
       tags: [ Organizations ]
@@ -268,32 +242,6 @@ paths:
       x-required-roles:
         - OWNER
         - ADMIN
-
-  /organizations/by-subdomain/{subdomain}:
-    get:
-      tags: [ Organizations ]
-      summary: Public lookup of an organization by subdomain
-      description: >
-        Lets the login page confirm which org a company-specific URL resolves to
-        before the sign-in redirect, and validates the subdomain that will be
-        passed to /auth/session.
-      parameters:
-        - name: subdomain
-          in: path
-          required: true
-          schema:
-            type: string
-      security: []
-      responses:
-        '200':
-          description: Organization found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OrganizationPublicSummary'
-        '404':
-          description: No organization with that subdomain
-      x-public: true
 
   /organizations/domains:
     get:
@@ -491,9 +439,8 @@ paths:
       x-required-roles:
         - OWNER
         - ADMIN
-        - AGENT
+        - SPECIALIST
         - REQUESTER
-        - VENDOR
 
     post:
       tags: [ Organizations ]
@@ -613,9 +560,8 @@ paths:
       x-required-roles:
         - OWNER
         - ADMIN
-        - AGENT
+        - SPECIALIST
         - REQUESTER
-        - VENDOR
 
     post:
       tags: [ Organizations ]
@@ -732,9 +678,8 @@ paths:
       x-required-roles:
         - OWNER
         - ADMIN
-        - AGENT
+        - SPECIALIST
         - REQUESTER
-        - VENDOR
 
     post:
       tags: [ Organizations ]
@@ -838,7 +783,7 @@ paths:
           description: Filter by user status
           schema:
             type: string
-            enum: [ ACTIVE, PENDING_APPROVAL, DEACTIVATED ]
+            enum: [ ACTIVE, DEACTIVATED ]
       responses:
         '200':
           description: Paginated list of users
@@ -870,16 +815,26 @@ paths:
       x-required-roles:
         - OWNER
         - ADMIN
-        - AGENT
+        - SPECIALIST
         - REQUESTER
-        - VENDOR
 
     patch:
       tags: [ Users ]
       summary: Update an ACTIVE user's role (Admin/Owner only)
-      description: >
-        Not valid for PENDING_APPROVAL users — use POST /users/{userId}/approve
-        instead, which is a distinct action requiring its own permission check.
+      description: |
+        Changes the role of an ACTIVE user in the caller's organization. The
+        caller must be an ACTIVE OWNER or ADMIN.
+
+        **Ownership rules** (an organization may have several Owners):
+
+        - Only an OWNER can grant the OWNER role. An ADMIN setting `role: OWNER`
+          gets 403 `ROLE_NOT_ASSIGNABLE`.
+        - Only an OWNER can change the role of a user who is currently an
+          OWNER. An ADMIN cannot demote an Owner (403 `ROLE_NOT_ASSIGNABLE`).
+        - The last ACTIVE OWNER of an organization cannot be demoted, including
+          by themselves (409 `LAST_OWNER`): promote another Owner first. The
+          count and the update run in one transaction, so two concurrent
+          demotions cannot both succeed.
       security:
         - entraBearerAuth: []
       parameters:
@@ -898,9 +853,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/User'
         '403':
-          description: Insufficient permissions
+          description: >
+            Insufficient permissions (caller is not an ACTIVE OWNER or ADMIN of
+            this organization), or ROLE_NOT_ASSIGNABLE (an ADMIN granting OWNER,
+            or changing the role of an existing OWNER)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          description: User is not ACTIVE (e.g. still PENDING_APPROVAL or DEACTIVATED)
+          description: >
+            User is not ACTIVE (e.g. DEACTIVATED), or
+            LAST_OWNER (the change would leave the organization with no ACTIVE
+            OWNER)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       x-required-roles:
         - OWNER
         - ADMIN
@@ -912,6 +881,10 @@ paths:
         Sets status to DEACTIVATED rather than deleting the row — this preserves
         referential integrity for tickets/comments the user created or was
         assigned, and revokes their access without losing history.
+
+        The last ACTIVE OWNER of an organization cannot be deactivated,
+        including by themselves (409 LAST_OWNER): promote another Owner first.
+        The check and the update run in one transaction.
       security:
         - entraBearerAuth: []
       parameters:
@@ -924,42 +897,20 @@ paths:
               schema:
                 $ref: '#/components/schemas/User'
         '403':
-          description: Insufficient permissions
-      x-required-roles:
-        - OWNER
-
-  /users/{userId}/approve:
-    post:
-      tags: [ Users ]
-      summary: Approve a PENDING_APPROVAL user and assign their role (Owner/Admin only)
-      description: >
-        Flips status to ACTIVE. This is the subdomain-resolution counterpart to
-        the invite flow, where role assignment happens immediately on sign-in
-        instead.
-      security:
-        - entraBearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/UserIdParam'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SetUserRoleRequest'
-      responses:
-        '200':
-          description: User approved and activated
+          description: Insufficient permissions (caller is not an ACTIVE OWNER)
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
-        '403':
-          description: Insufficient permissions
+                $ref: '#/components/schemas/Error'
         '409':
-          description: User is not in PENDING_APPROVAL status
+          description: >
+            LAST_OWNER: the user is the organization's last ACTIVE OWNER
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       x-required-roles:
         - OWNER
-        - ADMIN
 
   # ---------- TICKETS ----------
   /tickets:
@@ -967,7 +918,7 @@ paths:
       tags: [ Tickets ]
       summary: List tickets, scoped by the authenticated user's org and role
       description: >
-        Requesters see own tickets only, agents see assigned/team tickets,
+        Requesters see own tickets only, specialists see assigned/team tickets,
         admins/owners see all tickets in their org. Organization is always
         derived from the validated Entra ID token's org context, never from a
         client-supplied parameter — there is no organizationId query param, by
@@ -1015,9 +966,8 @@ paths:
       x-required-roles:
         - OWNER
         - ADMIN
-        - AGENT
+        - SPECIALIST
         - REQUESTER
-        - VENDOR
 
     post:
       tags: [ Tickets ]
@@ -1040,9 +990,8 @@ paths:
       x-required-roles:
         - OWNER
         - ADMIN
-        - AGENT
+        - SPECIALIST
         - REQUESTER
-        - VENDOR
 
   /tickets/{ticketId}:
     get:
@@ -1066,14 +1015,13 @@ paths:
       x-required-roles:
         - OWNER
         - ADMIN
-        - AGENT
+        - SPECIALIST
         - REQUESTER
-        - VENDOR
 
     patch:
       tags: [ Tickets ]
       summary: Update ticket status, priority, assignment, or classification
-        (Agent/Admin/Owner only)
+        (Specialist/Admin/Owner only)
       description: >
         Setting type/departmentId/categoryId/subcategoryId here writes a new
         TicketClassification row with source: MANUAL — this is how a human
@@ -1104,7 +1052,7 @@ paths:
         '409':
           description: assignedToId references a DEACTIVATED user
       x-required-roles:
-        - AGENT
+        - SPECIALIST
         - ADMIN
         - OWNER
 
@@ -1145,9 +1093,8 @@ paths:
       x-required-roles:
         - OWNER
         - ADMIN
-        - AGENT
+        - SPECIALIST
         - REQUESTER
-        - VENDOR
 
     post:
       tags: [ Comments ]
@@ -1172,15 +1119,14 @@ paths:
       x-required-roles:
         - OWNER
         - ADMIN
-        - AGENT
+        - SPECIALIST
         - REQUESTER
-        - VENDOR
 
   # ---------- AI ----------
   /ai/tickets/{ticketId}/suggest-reply:
     post:
       tags: [ AI ]
-      summary: Generate a suggested reply for an agent based on ticket history
+      summary: Generate a suggested reply for a specialist based on ticket history
       security:
         - entraBearerAuth: []
       parameters:
@@ -1193,7 +1139,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/SuggestReplyResponse'
       x-required-roles:
-        - AGENT
+        - SPECIALIST
         - ADMIN
         - OWNER
 
@@ -1217,7 +1163,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/SummarizeTicketResponse'
       x-required-roles:
-        - AGENT
+        - SPECIALIST
         - ADMIN
         - OWNER
 
@@ -1243,7 +1189,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ClassifyTicketResponse'
       x-required-roles:
-        - AGENT
+        - SPECIALIST
         - ADMIN
         - OWNER
 
@@ -1251,7 +1197,7 @@ paths:
     get:
       tags: [ Tickets ]
       summary: Get the change history (status, priority, assignment) for a ticket
-        (Agent/Admin/Owner only)
+        (Specialist/Admin/Owner only)
       description: >
         Staff-only, not exposed to the Requester who owns the ticket — this
         endpoint sits alongside /assignments, which can include internal-context
@@ -1274,14 +1220,14 @@ paths:
         '403':
           description: Requester role cannot access ticket history endpoints
       x-required-roles:
-        - AGENT
+        - SPECIALIST
         - ADMIN
         - OWNER
 
   /tickets/{ticketId}/assignments:
     get:
       tags: [ Tickets ]
-      summary: Get the full assignment history for a ticket (Agent/Admin/Owner only)
+      summary: Get the full assignment history for a ticket (Specialist/Admin/Owner only)
       description: >
         Staff-only — TicketAssignment.note is free-text internal context (e.g.
         why a reassignment happened) not meant for the requester.
@@ -1303,7 +1249,7 @@ paths:
         '403':
           description: Requester role cannot access ticket history endpoints
       x-required-roles:
-        - AGENT
+        - SPECIALIST
         - ADMIN
         - OWNER
 
@@ -1327,7 +1273,7 @@ paths:
                 items:
                   $ref: '#/components/schemas/TicketSummary'
       x-required-roles:
-        - AGENT
+        - SPECIALIST
         - ADMIN
         - OWNER
 
@@ -1353,7 +1299,7 @@ paths:
                 items:
                   $ref: '#/components/schemas/TicketClassification'
       x-required-roles:
-        - AGENT
+        - SPECIALIST
         - ADMIN
         - OWNER
 
@@ -1409,9 +1355,8 @@ paths:
       x-required-roles:
         - OWNER
         - ADMIN
-        - AGENT
+        - SPECIALIST
         - REQUESTER
-        - VENDOR
 
   # ---------- PLATFORM (operator-level super user, P2/stretch) ----------
   # Deliberately separate token/tenant scope from entraBearerAuth — see
@@ -1660,11 +1605,18 @@ components:
   schemas:
     Role:
       type: string
-      enum: [ OWNER, ADMIN, AGENT, REQUESTER, VENDOR ]
+      enum: [ OWNER, ADMIN, SPECIALIST, REQUESTER ]
+      description: >
+        An organization-scoped role. OWNER is obtained in exactly two ways:
+        creating the organization (POST /organizations/bootstrap), or being
+        promoted by an existing OWNER (PATCH /users/{userId}). It is never
+        granted by invite (ROLE_NOT_INVITABLE), and an ADMIN cannot grant it
+        (ROLE_NOT_ASSIGNABLE). An organization may have several Owners and
+        always keeps at least one ACTIVE OWNER (LAST_OWNER).
 
     UserStatus:
       type: string
-      enum: [ PENDING_ONBOARDING, ACTIVE, PENDING_APPROVAL, DEACTIVATED ]
+      enum: [ PENDING_ONBOARDING, ACTIVE, DEACTIVATED ]
 
     TicketStatus:
       type: string
@@ -1725,29 +1677,23 @@ components:
           type: [ string, "null" ]
           format: date-time
 
-    CreateAuthSessionRequest:
-      type: object
-      properties:
-        organizationSubdomain:
-          type: string
-          description: >
-            Present when the frontend is on a company-specific URL. If omitted,
-            there is no automatic fallback — resolution proceeds straight to the
-            bootstrap step (see the resolution-order comment above this path).
-
     CreateOrganizationBootstrapRequest:
       type: object
       properties:
         name:
           type: string
           description: The organization's real name, typed by the user, never inferred.
-        subdomain:
+        handle:
           type: string
+          minLength: 3
+          maxLength: 40
+          pattern: '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$'
           description: >
-            URL-safe slug the user picks for their org's subdomain, checked for
-            availability. Never derived automatically from the user's personal
-            name or email address.
-      required: [ name, subdomain ]
+            A short, unique name the user picks for the organization (e.g.
+            "acme"): lowercase letters, digits and hyphens, not starting or
+            ending with a hyphen. Checked for availability. Never derived
+            automatically from the user's personal name or email address.
+      required: [ name, handle ]
 
     CreateOrganizationInviteRequest:
       type: object
@@ -1765,18 +1711,6 @@ components:
         name:
           type: string
         supportEmail:
-          type: string
-
-    OrganizationPublicSummary:
-      type: object
-      required: [ id, name, subdomain ]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        subdomain:
           type: string
 
     CreateOrganizationDomainRequest:
@@ -1879,7 +1813,7 @@ components:
           type: string
         isInternalNote:
           type: boolean
-          description: Visible only to agents/admins, hidden from requester
+          description: Visible only to specialists/admins, hidden from requester
           default: false
       required: [ body ]
 
@@ -1941,14 +1875,14 @@ components:
         avgResolutionTimeHours:
           type: number
 
-    AnalyticsAgentMetrics:
+    AnalyticsSpecialistMetrics:
       type: object
-      required: [ agentId, agentName, assignedCount, resolvedCount ]
+      required: [ specialistId, specialistName, assignedCount, resolvedCount ]
       properties:
-        agentId:
+        specialistId:
           type: string
           format: uuid
-        agentName:
+        specialistName:
           type: string
         assignedCount:
           type: integer
@@ -1957,7 +1891,7 @@ components:
 
     AnalyticsOverview:
       type: object
-      required: [ ticketsCreated, ticketsResolved, avgResolutionTimeHours, avgFirstResponseTimeMinutes, ticketsByStatus, ticketsByDepartment, ticketsByAgent ]
+      required: [ ticketsCreated, ticketsResolved, avgResolutionTimeHours, avgFirstResponseTimeMinutes, ticketsByStatus, ticketsByDepartment, ticketsBySpecialist ]
       properties:
         ticketsCreated:
           type: integer
@@ -1975,10 +1909,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AnalyticsDepartmentMetrics'
-        ticketsByAgent:
+        ticketsBySpecialist:
           type: array
           items:
-            $ref: '#/components/schemas/AnalyticsAgentMetrics'
+            $ref: '#/components/schemas/AnalyticsSpecialistMetrics'
 
     PaginatedNotifications:
       type: object
@@ -2028,7 +1962,7 @@ components:
           type: string
           enum:
             - TICKET_STATUS_CHANGED
-            - TICKET_AGENT_REPLIED
+            - TICKET_SPECIALIST_REPLIED
             - TICKET_ASSIGNED
             - STAFF_INVITED
           description: >
@@ -2062,12 +1996,13 @@ components:
 
     AuthResponse:
       type: object
-      required: [ user, organization, needsOnboarding ]
+      required: [ user, organization ]
       description: >
-        Application-level session info returned after syncing an Entra ID token.
-        Does not include the Entra ID token itself — the frontend already holds
-        that from MSAL/NextAuth and attaches it as the Bearer token on
-        subsequent API calls.
+        The caller's application membership. Never includes a token: the web
+        server keeps the access token and sends it as the Bearer token on each
+        call. `user.status` decides what the caller can do; PENDING_ONBOARDING
+        means they must create an organization (POST /organizations/bootstrap)
+        before using the app.
       properties:
         user:
           $ref: '#/components/schemas/User'
@@ -2078,13 +2013,6 @@ components:
           description: >
             Null when user.status is PENDING_ONBOARDING — no organization exists
             yet. Non-null in every other case.
-        needsOnboarding:
-          type: boolean
-          default: false
-          description: >
-            True only when user.status is PENDING_ONBOARDING. The frontend
-            should redirect to an org-creation form and call POST
-            /organizations/bootstrap rather than rendering the normal app shell.
 
     OrganizationDomain:
       type: object
@@ -2137,19 +2065,20 @@ components:
 
     Organization:
       type: object
-      required: [ id, name, subdomain, supportEmail, createdAt, updatedAt ]
+      required: [ id, name, handle, supportEmail, createdAt, updatedAt ]
       properties:
         id:
           type: string
           format: uuid
         name:
           type: string
-        subdomain:
+        handle:
           type: string
           description: >
-            The URL-safe subdomain used to reach this organization's instance
-            (e.g. "acme" for acme.yourapp.com), used to resolve org context on
-            sign-in.
+            A short, unique name for the organization (e.g. "acme"), chosen at
+            creation. It is an identifier, not part of any URL: every
+            organization uses the same app address, and organization context
+            always comes from the signed-in user.
         supportEmail:
           type: string
           description: >
@@ -2216,9 +2145,8 @@ components:
             - $ref: '#/components/schemas/Role'
             - type: "null"
           description: >
-            Null when status is PENDING_APPROVAL (resolved to an org via
-            subdomain but not yet approved) or PENDING_ONBOARDING (no org exists
-            yet at all) — either way, no active permissions.
+            Null only while status is PENDING_ONBOARDING (no organization
+            yet), meaning no permissions.
         status:
           $ref: '#/components/schemas/UserStatus'
           description: >
@@ -2227,10 +2155,6 @@ components:
             organizationId and role are both null. Reached only via the
             bootstrap path of POST /auth/session, resolved by POST
             /organizations/bootstrap. ACTIVE: normal, has access per role.
-            PENDING_APPROVAL: resolved to an org via subdomain, but not yet
-            approved, role is null, organizationId is set. A bootstrap-path
-            domain conflict does NOT produce this status — it's a hard 409 on
-            POST /organizations/bootstrap instead (see that endpoint).
             DEACTIVATED: soft-removed via DELETE /users/{userId} — kept for
             referential integrity (ticket/comment history), no login access.
             There is no separate isActive flag; this single status field is
@@ -2287,8 +2211,8 @@ components:
             Optional — a requester may pick a department directly, or leave it
             unset and let AI classification (see POST
             /ai/tickets/{ticketId}/classify) suggest one. category/ subcategory
-            are not set at creation; they're assigned by AI classification or an
-            agent afterward, since picking from a full category tree at
+            are not set at creation; they're assigned by AI classification or a
+            specialist afterward, since picking from a full category tree at
             submission time is poor UX for someone just trying to report a
             problem.
       required: [ title, description ]
@@ -2678,8 +2602,7 @@ components:
         platform user must open a session with a stated reason before touching
         any tenant's data, and the session is visible to that org's own Owner as
         a transparency measure (see GET /organizations/platform-access-log).
-        This mirrors the least-privilege reasoning already used for
-        PENDING_APPROVAL: don't grant more access than can currently be
+        Least privilege: don't grant more access than can currently be
         justified, and make the grant itself inspectable after the fact.
       properties:
         id:
@@ -2753,8 +2676,8 @@ x-rbac:
 # Splitting into two rooms enforces the boundary at the pub/sub
 # subscription layer instead of relying on every emit call site
 # remembering to filter correctly:
-#   - ticket:{ticketId}:public   — joined by Requester, Agent, Admin, Owner
-#   - ticket:{ticketId}:internal — joined ONLY by Agent, Admin, Owner
+#   - ticket:{ticketId}:public   — joined by Requester, Specialist, Admin, Owner
+#   - ticket:{ticketId}:internal — joined ONLY by Specialist, Admin, Owner
 # Room membership is set once at socket connection/join time based on
 # the authenticated user's role for that ticket's org, not
 # re-evaluated per event.

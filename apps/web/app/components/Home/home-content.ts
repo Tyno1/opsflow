@@ -19,12 +19,6 @@ export const tickets = [
 	},
 ];
 
-export const statusClassName = {
-	open: "bg-primary",
-	waiting: "bg-status-waiting",
-	resolved: "bg-primary-hot",
-} as const;
-
 export const steps = [
 	{
 		step: "01",
@@ -53,7 +47,7 @@ export const metrics = [
 export const capabilities = [
 	{
 		title: "Smart classification",
-		copy: "Incoming work is tagged by type, urgency, and owning department before an agent opens it.",
+		copy: "Incoming work is tagged by type, urgency, and owning department before a specialist opens it.",
 	},
 	{
 		title: "Org-aware queues",
@@ -76,7 +70,7 @@ export const logos = [
 export const testimonials = [
 	{
 		quote:
-			"We replaced three inboxes with one desk. Routing stopped being a guessing game for our agents.",
+			"We replaced three inboxes with one desk. Routing stopped being a guessing game for our support teams.",
 		name: "Maya Chen",
 		role: "Head of IT Operations",
 		company: "Northline",
@@ -90,7 +84,7 @@ export const testimonials = [
 	},
 	{
 		quote:
-			"The queue view is calm enough for agents and clear enough for leadership standups.",
+			"The queue view is calm enough for specialists and clear enough for leadership standups.",
 		name: "Priya Nair",
 		role: "Service Desk Manager",
 		company: "Harbor IT",

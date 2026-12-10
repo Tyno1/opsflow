@@ -82,7 +82,7 @@ openapi.yaml (3.1.0)
 - **No wrappers.**
   - The package exports the generated files directly:
     - `@repo/dtos` → types (`User`, `PostAuthSessionResponse`, …)
-    - `@repo/dtos/validation` → schemas (`zUser`, `zPostAuthSessionBody`, …)
+    - `@repo/dtos/validation` → schemas (`zUser`, `zPostOrganizationsInvitesBody`, …)
   - The names follow one rule: `z` + method + path + `Body`/`Query`/`Path`/`Response`.
 
 ---

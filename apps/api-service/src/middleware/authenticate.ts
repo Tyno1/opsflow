@@ -1,8 +1,11 @@
 import type { NextFunction, Request, Response } from "express";
-import { syncSession } from "@/services/auth/session.js";
+import {
+	type EntraIdClaims,
+	verifyBearerToken,
+} from "@/services/auth/session.js";
 import { apiError } from "@/utils/apiError.js";
 
-export default async function middleware(
+export async function authenticate(
 	req: Request,
 	_res: Response,
 	next: NextFunction,
@@ -13,6 +16,13 @@ export default async function middleware(
 		throw apiError(401, "Unauthorized, bearer token is required");
 	}
 
-	req.auth = await syncSession(authorization.slice("Bearer ".length));
+	req.auth = await verifyBearerToken(authorization.slice("Bearer ".length));
 	next();
+}
+
+export function getVerifiedClaims(req: Request): EntraIdClaims {
+	if (!req.auth) {
+		throw new Error("getVerifiedClaims() used on a route without authenticate");
+	}
+	return req.auth;
 }

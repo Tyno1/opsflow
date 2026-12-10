@@ -5,52 +5,22 @@ import type {
 import { invitePublicSelect, type PublicInvite } from "@/db/public-selects.js";
 import type { Role } from "@/generated/prisma/client.js";
 import prisma from "@/helpers/prisma-client.js";
-import type { EntraIdClaims } from "@/services/auth/session.js";
+import type { Actor } from "@/middleware/requireMember.js";
 import { apiError } from "@/utils/apiError.js";
 
 const INVITE_TTL_DAYS = 7;
 
-/**
- * Roles an OWNER or ADMIN may hand out by invite. OWNER is deliberately absent:
- * ownership must be transferred explicitly, never granted through an invite,
- * otherwise an ADMIN could invite an account they control as OWNER.
- */
 const INVITABLE_ROLES: ReadonlySet<Role> = new Set([
 	"ADMIN",
-	"AGENT",
+	"SPECIALIST",
 	"REQUESTER",
-	"VENDOR",
 ]);
 
-async function requireInviteAdmin(claims: EntraIdClaims) {
-	const actor = await prisma.user.findUnique({
-		where: {
-			identityProvider_externalId: {
-				identityProvider: "ENTRA_ID",
-				externalId: claims.oid,
-			},
-		},
-	});
-
-	const organizationId = actor?.organizationId;
-	const role = actor?.role;
-
-	if (actor?.status !== "ACTIVE" || !organizationId || !role) {
-		throw apiError(403, "Insufficient permissions");
-	}
-
-	if (role !== "OWNER" && role !== "ADMIN") {
-		throw apiError(403, "Insufficient permissions");
-	}
-
-	return { id: actor.id, organizationId, role };
-}
-
 async function createOrganizationInvite(
-	claims: EntraIdClaims,
+	actor: Actor,
 	input: CreateOrganizationInviteRequest,
 ): Promise<PublicInvite> {
-	const actor = await requireInviteAdmin(claims);
+	const email = input.email.toLowerCase();
 
 	if (!INVITABLE_ROLES.has(input.role)) {
 		throw apiError({
@@ -63,7 +33,7 @@ async function createOrganizationInvite(
 	const existingInvite = await prisma.invite.findFirst({
 		where: {
 			organizationId: actor.organizationId,
-			email: input.email,
+			email: { equals: email, mode: "insensitive" },
 			status: "PENDING",
 			expiresAt: { gt: new Date() },
 		},
@@ -82,9 +52,9 @@ async function createOrganizationInvite(
 	return prisma.invite.create({
 		data: {
 			organizationId: actor.organizationId,
-			email: input.email,
+			email,
 			role: input.role,
-			invitedByUserId: actor.id,
+			invitedByUserId: actor.userId,
 			expiresAt,
 		},
 		select: invitePublicSelect,
@@ -92,11 +62,9 @@ async function createOrganizationInvite(
 }
 
 async function listOrganizationInvites(
-	claims: EntraIdClaims,
+	actor: Actor,
 	query: GetOrganizationsInvitesData["query"] = {},
 ): Promise<PublicInvite[]> {
-	const actor = await requireInviteAdmin(claims);
-
 	return prisma.invite.findMany({
 		where: {
 			organizationId: actor.organizationId,
@@ -107,12 +75,10 @@ async function listOrganizationInvites(
 	});
 }
 
-async function deleteOrganizationInvite(
-	claims: EntraIdClaims,
+async function revokeOrganizationInvite(
+	actor: Actor,
 	inviteId: string,
 ): Promise<void> {
-	const actor = await requireInviteAdmin(claims);
-
 	const invite = await prisma.invite.findFirst({
 		where: {
 			id: inviteId,
@@ -132,14 +98,17 @@ async function deleteOrganizationInvite(
 		return;
 	}
 
-	await prisma.invite.update({
-		where: { id: inviteId },
+	const { count } = await prisma.invite.updateMany({
+		where: { id: inviteId, status: "PENDING" },
 		data: { status: "REVOKED" },
 	});
+	if (count === 0) {
+		throw apiError(409, "Invite already accepted, cannot revoke");
+	}
 }
 
 export {
 	createOrganizationInvite,
-	deleteOrganizationInvite,
 	listOrganizationInvites,
+	revokeOrganizationInvite,
 };

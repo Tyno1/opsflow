@@ -1,4 +1,4 @@
-import type { CreateAuthSessionRequest } from "@repo/dtos";
+import { byEntraIdentity } from "@/db/identity.js";
 import {
 	organizationPublicSelect,
 	type PublicOrganization,
@@ -14,33 +14,20 @@ type AuthSessionResult = {
 	statusCode: 200 | 201;
 	user: PublicUser;
 	organization: PublicOrganization | null;
-	needsOnboarding: boolean;
 };
+
+type PendingInvite = Pick<Invite, "id" | "organizationId" | "role">;
 
 function buildAuthSessionResult(
 	statusCode: 200 | 201,
 	user: PublicUser,
 	organization: PublicOrganization | null,
 ): AuthSessionResult {
-	const needsOnboarding = user.status === "PENDING_ONBOARDING";
 	return {
 		statusCode,
 		user,
-		organization: needsOnboarding ? null : organization,
-		needsOnboarding,
+		organization: user.status === "PENDING_ONBOARDING" ? null : organization,
 	};
-}
-
-async function findExistingUser(oid: string) {
-	return prisma.user.findUnique({
-		where: {
-			identityProvider_externalId: {
-				identityProvider: "ENTRA_ID",
-				externalId: oid,
-			},
-		},
-		select: userPublicSelect,
-	});
 }
 
 async function loadOrganization(organizationId: string) {
@@ -50,60 +37,109 @@ async function loadOrganization(organizationId: string) {
 	});
 }
 
-async function provisionFromInvite(
-	claims: EntraIdClaims,
-	invite: Pick<Invite, "id" | "organizationId" | "role">,
-): Promise<AuthSessionResult> {
-	const user = await prisma.$transaction(async (tx) => {
-		const created = await tx.user.create({
-			data: {
-				identityProvider: "ENTRA_ID",
-				externalId: claims.oid,
-				email: claims.email,
-				name: claims.name,
-				role: invite.role,
-				organizationId: invite.organizationId,
-				status: "ACTIVE",
-			},
-			select: userPublicSelect,
-		});
+async function findPendingInvite(email: string): Promise<PendingInvite | null> {
+	return prisma.invite.findFirst({
+		where: {
+			email: { equals: email, mode: "insensitive" },
+			status: "PENDING",
+			expiresAt: { gt: new Date() },
+		},
+		orderBy: { createdAt: "desc" },
+		select: { id: true, organizationId: true, role: true },
+	});
+}
 
-		await tx.invite.update({
-			where: { id: invite.id },
+async function acceptInvite(
+	claims: EntraIdClaims,
+	invite: PendingInvite,
+	existingUserId: string | null,
+): Promise<PublicUser> {
+	return prisma.$transaction(async (tx) => {
+		const { count } = await tx.invite.updateMany({
+			where: { id: invite.id, status: "PENDING" },
 			data: { status: "ACCEPTED", acceptedAt: new Date() },
 		});
+		if (count === 0) {
+			throw apiError(409, "This invite has already been used");
+		}
 
-		return created;
+		const membership = {
+			organizationId: invite.organizationId,
+			role: invite.role,
+			status: "ACTIVE" as const,
+		};
+
+		return existingUserId
+			? tx.user.update({
+					where: { id: existingUserId },
+					data: membership,
+					select: userPublicSelect,
+				})
+			: tx.user.create({
+					data: {
+						identityProvider: "ENTRA_ID",
+						externalId: claims.oid,
+						email: claims.email,
+						name: claims.name,
+						...membership,
+					},
+					select: userPublicSelect,
+				});
 	});
-
-	const organization = await loadOrganization(invite.organizationId);
-	return buildAuthSessionResult(201, user, organization);
 }
 
-async function provisionPendingApproval(
+async function resolveExistingUser(
 	claims: EntraIdClaims,
-	organizationId: string,
+	user: PublicUser,
 ): Promise<AuthSessionResult> {
-	const user = await prisma.user.create({
-		data: {
-			identityProvider: "ENTRA_ID",
-			externalId: claims.oid,
-			email: claims.email,
-			name: claims.name,
-			role: null,
-			organizationId,
-			status: "PENDING_APPROVAL",
-		},
-		select: userPublicSelect,
-	});
+	if (user.status === "DEACTIVATED") {
+		throw apiError({
+			status: 403,
+			code: "ACCOUNT_DEACTIVATED",
+			message: "This account has been deactivated",
+		});
+	}
 
-	const organization = await loadOrganization(organizationId);
-	return buildAuthSessionResult(201, user, organization);
+	if (user.status === "PENDING_ONBOARDING") {
+		const invite = await findPendingInvite(claims.email);
+		if (!invite) {
+			return buildAuthSessionResult(200, user, null);
+		}
+
+		const member = await acceptInvite(claims, invite, user.id);
+		return buildAuthSessionResult(
+			200,
+			member,
+			await loadOrganization(invite.organizationId),
+		);
+	}
+
+	if (!user.organizationId) {
+		throw new Error(
+			`User ${user.id} is ${user.status} but has no organization`,
+		);
+	}
+
+	return buildAuthSessionResult(
+		200,
+		user,
+		await loadOrganization(user.organizationId),
+	);
 }
 
-async function provisionPendingOnboarding(
+async function provisionNewUser(
 	claims: EntraIdClaims,
 ): Promise<AuthSessionResult> {
+	const invite = await findPendingInvite(claims.email);
+	if (invite) {
+		const member = await acceptInvite(claims, invite, null);
+		return buildAuthSessionResult(
+			201,
+			member,
+			await loadOrganization(invite.organizationId),
+		);
+	}
+
 	const user = await prisma.user.create({
 		data: {
 			identityProvider: "ENTRA_ID",
@@ -122,59 +158,25 @@ async function provisionPendingOnboarding(
 
 async function provisionAuthSession(
 	claims: EntraIdClaims,
-	input: CreateAuthSessionRequest = {},
 ): Promise<AuthSessionResult> {
-	const existingUser = await findExistingUser(claims.oid);
-	if (existingUser) {
-		if (existingUser.status === "DEACTIVATED") {
-			throw apiError({
-				status: 403,
-				code: "ACCOUNT_DEACTIVATED",
-				message: "This account has been deactivated",
-			});
-		}
-
-		if (existingUser.status === "PENDING_ONBOARDING") {
-			return buildAuthSessionResult(200, existingUser, null);
-		}
-
-		if (!existingUser.organizationId) {
-			throw apiError(
-				500,
-				"User has no organization but is not pending onboarding",
-			);
-		}
-
-		const organization = await loadOrganization(existingUser.organizationId);
-		return buildAuthSessionResult(200, existingUser, organization);
-	}
-
-	const invite = await prisma.invite.findFirst({
-		where: {
-			email: claims.email,
-			status: "PENDING",
-			expiresAt: { gt: new Date() },
-		},
+	const existingUser = await prisma.user.findUnique({
+		where: byEntraIdentity(claims.oid),
+		select: userPublicSelect,
 	});
-	if (invite) {
-		return provisionFromInvite(claims, invite);
+	if (existingUser) {
+		return resolveExistingUser(claims, existingUser);
 	}
 
-	if (input.organizationSubdomain) {
-		const organization = await prisma.organization.findUnique({
-			where: { subdomain: input.organizationSubdomain },
+	try {
+		return await provisionNewUser(claims);
+	} catch (error) {
+		const created = await prisma.user.findUnique({
+			where: byEntraIdentity(claims.oid),
+			select: userPublicSelect,
 		});
-		if (!organization) {
-			throw apiError(
-				404,
-				`No organization with subdomain: ${input.organizationSubdomain}`,
-			);
-		}
-
-		return provisionPendingApproval(claims, organization.id);
+		if (!created) throw error;
+		return resolveExistingUser(claims, created);
 	}
-
-	return provisionPendingOnboarding(claims);
 }
 
 export { type AuthSessionResult, buildAuthSessionResult, provisionAuthSession };

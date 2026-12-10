@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { CreateOrganizationBootstrapRequest } from "@repo/dtos";
+import { byEntraIdentity } from "@/db/identity.js";
 import {
 	organizationPublicSelect,
 	userPublicSelect,
@@ -46,23 +47,18 @@ async function completeOrganizationBootstrap(
 	input: CreateOrganizationBootstrapRequest,
 ): Promise<AuthSessionResult> {
 	const user = await prisma.user.findUnique({
-		where: {
-			identityProvider_externalId: {
-				identityProvider: "ENTRA_ID",
-				externalId: claims.oid,
-			},
-		},
+		where: byEntraIdentity(claims.oid),
 	});
 
 	if (user?.status !== "PENDING_ONBOARDING") {
 		throw apiError(403, "No PENDING_ONBOARDING user exists for this identity");
 	}
 
-	const existingSubdomain = await prisma.organization.findUnique({
-		where: { subdomain: input.subdomain },
+	const existingHandle = await prisma.organization.findUnique({
+		where: { handle: input.handle },
 	});
-	if (existingSubdomain) {
-		throw apiError(409, "Subdomain already taken");
+	if (existingHandle) {
+		throw apiError(409, "Handle already taken");
 	}
 
 	const domain = emailDomain(user.email);
@@ -73,7 +69,7 @@ async function completeOrganizationBootstrap(
 			const organization = await tx.organization.create({
 				data: {
 					name: input.name,
-					subdomain: input.subdomain,
+					handle: input.handle,
 					supportEmail: user.email,
 				},
 				select: organizationPublicSelect,
@@ -111,7 +107,7 @@ async function completeOrganizationBootstrap(
 		) {
 			throw apiError(
 				409,
-				"Subdomain already taken, or email domain already claimed by another organization",
+				"Handle already taken, or email domain already claimed by another organization",
 			);
 		}
 

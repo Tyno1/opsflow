@@ -4,18 +4,14 @@ import { MHeading } from "@repo/ui/components/atoms/MHeading/MHeading";
 import { MCard } from "@repo/ui/components/molecules/MCard/MCard";
 import { PlusIcon } from "lucide-react";
 import { Container } from "@/app/components/Container";
-import { statusClassName } from "@/app/components/Home/home-content";
-import { auth } from "@/lib/auth";
+import { StatusDot } from "@/app/components/StatusDot";
 import { queues, recentTickets, stats } from "./dashboard-content";
 
 export const metadata = { title: "Dashboard" };
 
 const maxQueue = Math.max(...queues.map((queue) => queue.open));
 
-export default async function DashboardPage() {
-	const session = await auth();
-	console.log(session);
-	
+export default function DashboardPage() {
 	return (
 		<Container className="mx-auto flex max-w-6xl flex-col gap-8 py-8 md:py-10">
 			<MFlex
@@ -66,9 +62,7 @@ export default async function DashboardPage() {
 								key={ticket.id}
 								className="grid grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-border-soft py-3 last:border-b-0"
 							>
-								<span
-									className={`size-2.5 rounded-full ${statusClassName[ticket.status]}`}
-								/>
+								<StatusDot status={ticket.status} />
 								<div className="grid min-w-0 gap-0.5">
 									<span className="truncate text-sm font-medium">
 										{ticket.label}
