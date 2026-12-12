@@ -220,7 +220,7 @@ export const zPaginatedNotifications = z.strictObject({
 });
 
 /**
- * A domain associated with an organization. Auto-registered during bootstrap (first user at a new org), or manually claimed via the endpoints below. Its structural purpose is narrower than the name might suggest: the domain field's global uniqueness constraint is what prevents the bootstrap race condition (two people from a brand-new company both trying to create an org within moments of each other) — it does not drive login/auth resolution. Domain-based email matching was removed as an auth mechanism (see the /auth/session resolution comment); the manual claim/DNS-TXT-verify flow below currently has no consumer that depends on `verified` being true, and is kept as a reserved extension point (e.g. a future "verified organization" badge) rather than removed outright.
+ * A company email domain an organization uses. Registered unverified during bootstrap from the owner's email (free providers excepted), or claimed through the domain endpoints. Several organizations may hold the same domain unverified; only one may hold it verified, and a verified domain stops `POST /organizations/bootstrap` from creating another organization for it. Domains never decide who can sign in or which organization someone joins: joining is invite-only.
  *
  */
 export const zOrganizationDomain = z.strictObject({
@@ -473,6 +473,10 @@ export const zPaginatedPlatformAccessSessions = z.strictObject({
     total: z.int()
 });
 
+/**
+ * Body of every error response. `message` is for people and may change. `code` is for clients to branch on and is stable; it is present only where a client needs to tell causes apart.
+ *
+ */
 export const zError = z.strictObject({
     message: z.string(),
     code: z.string().optional()
@@ -500,7 +504,7 @@ export const zGetAuthMeResponse = zUser;
 export const zPostOrganizationsBootstrapBody = zCreateOrganizationBootstrapRequest;
 
 /**
- * Organization created, user updated to organizationId set, role: OWNER, status: ACTIVE. Response shape matches /auth/session's AuthResponse.
+ * Organization created. The caller is now its ACTIVE OWNER. Same shape as the `POST /auth/session` response.
  *
  */
 export const zPostOrganizationsBootstrapResponse = zAuthResponse;

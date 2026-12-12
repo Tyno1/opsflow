@@ -62,9 +62,10 @@ describe("POST /v1/organizations/bootstrap", () => {
 			.send({ name: "ERS", handle: "ers" });
 
 		expect(res.status).toBe(409);
+		expect(res.body.code).toBe("HANDLE_TAKEN");
 	});
 
-	it("rejects a second organization for the same company email domain", async () => {
+	it("lets a second organization use the same unverified company domain", async () => {
 		const first = await onboardingUser("a@ers.com");
 		const second = await onboardingUser("b@ers.com");
 
@@ -77,8 +78,56 @@ describe("POST /v1/organizations/bootstrap", () => {
 			.set("Authorization", bearer(second))
 			.send({ name: "ERS again", handle: "ers-two" });
 
+		expect(res.status).toBe(201);
+		expect(
+			await prisma.organizationDomain.count({
+				where: { domain: "ers.com", verified: false },
+			}),
+		).toBe(2);
+	});
+
+	it("rejects a company domain another organization has verified", async () => {
+		const ers = await createOrganization("ers");
+		await prisma.organizationDomain.create({
+			data: {
+				organizationId: ers.id,
+				domain: "ers.com",
+				verified: true,
+				verifiedAt: new Date(),
+				verificationToken: "token",
+			},
+		});
+		const who = await onboardingUser("b@ers.com");
+
+		const res = await api
+			.post("/v1/organizations/bootstrap")
+			.set("Authorization", bearer(who))
+			.send({ name: "ERS again", handle: "ers-two" });
+
 		expect(res.status).toBe(409);
+		expect(res.body.code).toBe("DOMAIN_CLAIMED");
 		expect(await prisma.organization.count()).toBe(1);
+	});
+
+	it("cannot verify a domain that another organization has verified", async () => {
+		const [ers, other] = await Promise.all([
+			createOrganization("ers"),
+			createOrganization("other"),
+		]);
+		const verifiedDomain = (organizationId: string) =>
+			prisma.organizationDomain.create({
+				data: {
+					organizationId,
+					domain: "ers.com",
+					verified: true,
+					verificationToken: "token",
+				},
+			});
+
+		await verifiedDomain(ers.id);
+		await expect(verifiedDomain(other.id)).rejects.toMatchObject({
+			code: "P2002",
+		});
 	});
 
 	it("refuses someone who already belongs to an organization", async () => {

@@ -3,8 +3,9 @@
 // constraints needed for persistence that are not exposed over HTTP.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -122,7 +123,7 @@ model Organization {
 model OrganizationDomain {
   id                String    @id @default(uuid()) @db.Uuid
   organizationId    String    @db.Uuid
-  domain            String    @unique
+  domain            String
   verified          Boolean   @default(false)
   verificationToken String
   verifiedAt        DateTime?
@@ -131,7 +132,8 @@ model OrganizationDomain {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  @@index([organizationId])
+  @@unique([organizationId, domain])
+  @@unique([domain], where: { verified: true })
   @@map("organization_domains")
 }
 

@@ -29,10 +29,17 @@ export async function createOrganisationServerAction(
 	try {
 		await apiFetch("/organizations/bootstrap", { method: "POST", body: data });
 	} catch (error) {
-		if (error instanceof ApiError && error.status === 409) {
+		if (error instanceof ApiError && error.code === "HANDLE_TAKEN") {
 			return {
 				values,
 				fieldErrors: { handle: "That handle is taken. Try another." },
+			};
+		}
+		if (error instanceof ApiError && error.code === "DOMAIN_CLAIMED") {
+			return {
+				values,
+				formError:
+					"Your company's domain is already verified by an organization on Opsflow. Ask someone there to invite you.",
 			};
 		}
 		return {

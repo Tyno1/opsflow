@@ -94,12 +94,12 @@ New users are created on their first call, so every signed-in person has a datab
 A `PENDING_ONBOARDING` user creates their org with `POST /v1/organizations/bootstrap { name, handle }` ([`services/organization/bootstrap.ts`](../apps/api-service/src/services/organization/bootstrap.ts)):
 
 1. The caller must be `PENDING_ONBOARDING`; anyone else gets **403**.
-2. The handle must be 3–40 lowercase letters, digits or hyphens (otherwise **400**), and a taken handle returns **409**.
+2. The handle must be 3–40 lowercase letters, digits or hyphens (otherwise **400**), and a taken handle returns **409** `HANDLE_TAKEN`.
 3. In one transaction, the API:
    - creates the organization
    - registers the owner's email domain as an **unverified** `OrganizationDomain`, unless it's a free provider such as gmail.com
    - updates the user to `role: OWNER`, `status: ACTIVE` and the new `organizationId`
-4. If a colleague registered the same company domain first, the unique constraint fires and the caller gets **409** and should ask that colleague for an invite. People are never silently joined to an org they didn't ask for.
+4. If another organization has **verified** the caller's company domain, the caller gets **409** `DOMAIN_CLAIMED` and should ask that organization for an invite. An unverified domain blocks nobody, so two colleagues can each create an organization; once one verifies the domain, the other keeps working but no new organization can be created for it. People are never silently joined to an org they didn't ask for.
 
 The response has the same shape as `/auth/session`: the user, now `ACTIVE` `OWNER`, and the new organization.
 

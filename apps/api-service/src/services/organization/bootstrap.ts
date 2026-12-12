@@ -42,6 +42,30 @@ function isFreeEmailDomain(domain: string): boolean {
 	return FREE_EMAIL_DOMAINS.has(domain);
 }
 
+const HANDLE_TAKEN = {
+	status: 409,
+	code: "HANDLE_TAKEN",
+	message: "Handle already taken",
+};
+
+const DOMAIN_CLAIMED = {
+	status: 409,
+	code: "DOMAIN_CLAIMED",
+	message: "This email domain is verified by another organization",
+};
+
+async function isHandleTaken(handle: string): Promise<boolean> {
+	return (await prisma.organization.count({ where: { handle } })) > 0;
+}
+
+async function isDomainVerifiedElsewhere(domain: string): Promise<boolean> {
+	return (
+		(await prisma.organizationDomain.count({
+			where: { domain, verified: true },
+		})) > 0
+	);
+}
+
 async function completeOrganizationBootstrap(
 	claims: EntraIdClaims,
 	input: CreateOrganizationBootstrapRequest,
@@ -54,15 +78,15 @@ async function completeOrganizationBootstrap(
 		throw apiError(403, "No PENDING_ONBOARDING user exists for this identity");
 	}
 
-	const existingHandle = await prisma.organization.findUnique({
-		where: { handle: input.handle },
-	});
-	if (existingHandle) {
-		throw apiError(409, "Handle already taken");
+	if (await isHandleTaken(input.handle)) {
+		throw apiError(HANDLE_TAKEN);
 	}
 
 	const domain = emailDomain(user.email);
 	const shouldRegisterDomain = !isFreeEmailDomain(domain);
+	if (shouldRegisterDomain && (await isDomainVerifiedElsewhere(domain))) {
+		throw apiError(DOMAIN_CLAIMED);
+	}
 
 	try {
 		const result = await prisma.$transaction(async (tx) => {
@@ -105,10 +129,7 @@ async function completeOrganizationBootstrap(
 			error instanceof Prisma.PrismaClientKnownRequestError &&
 			error.code === "P2002"
 		) {
-			throw apiError(
-				409,
-				"Handle already taken, or email domain already claimed by another organization",
-			);
+			throw apiError(HANDLE_TAKEN);
 		}
 
 		throw error;

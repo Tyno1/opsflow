@@ -83,7 +83,7 @@ erDiagram
     ORGANIZATION_DOMAIN {
         uuid id PK
         uuid organizationId FK
-        text domain "globally unique across the platform, verified or not"
+        text domain "unique per org; unique platform-wide only when verified"
         boolean verified
         text verificationToken
         timestamp verifiedAt "nullable"
@@ -229,19 +229,21 @@ unassigns a ticket and writes a `TicketAssignment` row with
 has a real place in the history table rather than being an
 unrepresentable state.
 
-**`OrganizationDomain.domain` is globally unique, not just unique per
-org.** This is what makes the bootstrap race condition safe: if two
-people from a genuinely new company both complete
-`POST /organizations/bootstrap` within moments of each other, the
-second one's automatic domain registration hits this constraint
-instead of silently creating a duplicate organization. The second
-person gets a **409** and is told to ask a colleague for an invite;
-they are not silently joined to an org they didn't ask for, since they
-explicitly typed a different name and handle. Free email providers
-(gmail.com etc.) are never registered, so unrelated people sharing a
-provider never collide. Domains are not used to sign anyone in; the
-`verified` flag and `verificationToken` support an optional DNS-TXT
-check reserved for future use.
+**`OrganizationDomain.domain` is unique platform-wide only once
+verified.** A partial unique index (`UNIQUE (domain) WHERE verified`)
+lets any number of organizations hold a domain unverified, but only one
+hold it verified; `(organizationId, domain)` is also unique. An
+unverified record proves nothing (only that someone with an email
+there signed up first), so it blocks nobody: otherwise a contractor
+trying the app, or the first user of a regional provider missing from
+the free-email list, would lock a domain for everyone else. Once an
+organization proves ownership with the DNS-TXT check,
+`POST /organizations/bootstrap` refuses that domain with **409**
+`DOMAIN_CLAIMED`, and new people from the company ask that
+organization for an invite. Organizations already holding the domain
+unverified keep working; verification never moves or removes another
+organization's data. Free email providers (gmail.com etc.) are never
+registered. Domains are not used to sign anyone in.
 
 **`Organization.handle` is an identifier, not an address.** Every
 organization uses the same app URL; the organization for a request is

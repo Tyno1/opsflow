@@ -301,15 +301,15 @@ sees the update live.
   from personal sign-up details. In the same transaction the org is
   created, the user becomes its ACTIVE Owner, and the owner's email
   domain is registered as an unverified `OrganizationDomain`.
-- [x] **`OrganizationDomain` is a uniqueness guard.** Each domain belongs
-  to at most one organization, so a second person from the same company
-  bootstrapping moments later gets a 409 and is asked to get an invite
-  from a colleague, rather than creating a duplicate org or being
-  silently joined to one they didn't ask for. Free email providers
-  (gmail.com, outlook.com, etc.) are never registered, since they are
-  shared by unrelated people. DNS-TXT verification of a domain is a
-  reserved capability (e.g. a future "verified org" badge) and is not
-  used for sign-in.
+- [x] **`OrganizationDomain` blocks duplicates only once verified.**
+  Bootstrap records the owner's company domain unverified, and several
+  organizations may hold the same domain that way. Once one organization
+  verifies it (DNS TXT, not built yet), bootstrap refuses that domain
+  with a 409 and new people from the company are asked to get an invite,
+  rather than creating a duplicate org or being silently joined to one
+  they didn't ask for. Existing organizations on the domain keep
+  working. Free email providers (gmail.com, outlook.com, etc.) are never
+  registered. Domains are not used for sign-in.
 - [x] **Ownership.** An organization may have several Owners and always
   keeps at least one ACTIVE Owner. OWNER is obtained only by creating
   the organization or by being promoted by an existing Owner. It is

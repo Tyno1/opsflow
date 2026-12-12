@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: AI Helpdesk Platform API
+  title: Opsflow API
   description: >
     Multi-tenant internal IT/service-desk platform. Employees within an
     organization raise tickets against their own internal teams (e.g. Sales
@@ -12,11 +12,7 @@ info:
     kept running until clients migrate — no header-based or content-negotiation
     versioning in this API.
   version: 1.0.0
-  contact:
-    name: API Support
 servers:
-  - url: https://api.yourapp.com/v1
-    description: Production
   - url: http://localhost:4000/v1
     description: Local development
 
@@ -25,9 +21,9 @@ tags:
     description: >
       Sign-in is delegated to Microsoft Entra ID External ID. The web app
       (Auth.js with the Entra ID provider) handles the redirect and receives
-      the ID token; this API never sees or stores a password. These endpoints
-      only turn a validated Entra ID token into an application user with
-      organization and role context.
+      an access token for this API; this API never sees or stores a password.
+      These endpoints turn a validated access token into an application user
+      with organization and role context.
   - name: Organizations
   - name: Users
   - name: Tickets
@@ -46,7 +42,10 @@ paths:
       description: |
         Provisions or syncs the local User record for the authenticated Entra ID
         identity, and returns it with its organization. The web app calls this
-        right after every Entra ID sign-in.
+        after every Entra ID sign-in, after every access-token refresh, and when
+        it asks for a fresh session (for example after creating an
+        organization). That repeat call is how a deactivation, a role change or
+        an accepted invite reaches an already signed-in user.
 
         Everyone signs in at the same address. The organization is never taken
         from the URL or the request: it is the organization of the signed-in
@@ -56,11 +55,16 @@ paths:
 
         | # | Condition | Result | Status |
         |---|---|---|---|
-        | 0a | User exists, `DEACTIVATED` | 403 `ACCOUNT_DEACTIVATED`, no session | — |
-        | 0b | User exists, `PENDING_ONBOARDING` | `{ user, organization: null }` | 200 |
-        | 0c | User exists, `ACTIVE` | the user and their organization, unchanged | 200 |
-        | 1 | New identity, unexpired `PENDING` invite for this email | joins that org with the invited role, status `ACTIVE`; invite marked `ACCEPTED` | 201 |
-        | 2 | New identity, no invite | `PENDING_ONBOARDING`, `organization: null` | 201 |
+        | 1 | User exists, `DEACTIVATED` | error `ACCOUNT_DEACTIVATED`, no session | 403 |
+        | 2 | User exists, `PENDING_ONBOARDING`, unexpired `PENDING` invite for their email | joins that org with the invited role, status `ACTIVE`; invite marked `ACCEPTED` | 200 |
+        | 3 | User exists, `PENDING_ONBOARDING`, no invite | `{ user, organization: null }` | 200 |
+        | 4 | User exists, `ACTIVE` | the user and their organization, unchanged | 200 |
+        | 5 | New identity, unexpired `PENDING` invite for their email | as row 2 | 201 |
+        | 6 | New identity, no invite | `PENDING_ONBOARDING`, `organization: null` | 201 |
+
+        Row 2 lets someone who signed up before being invited join the
+        organization on their next sign-in or session refresh. When several
+        invites match, the newest wins.
 
         **Why it works this way**
 
@@ -68,11 +72,11 @@ paths:
           one signal that a person belongs to an organization: someone there
           decided it. A person without one cannot attach themselves to an
           existing organization; they can only create a new one. Tenancy is never
-          inferred from an email domain. `OrganizationDomain` exists only for the
-          uniqueness check in `POST /organizations/bootstrap`; its claim/verify
-          endpoints are a reserved capability (for example a future "verified
-          org" badge).
-        - **Bootstrap creates a user, not an organization.** Step 2 creates only
+          inferred from an email domain. `OrganizationDomain` is used only by
+          `POST /organizations/bootstrap`, which refuses a domain another
+          organization has verified; its claim/verify endpoints are not built
+          yet.
+        - **Sign-up creates a user, not an organization.** Row 6 creates only
           the User row. The organization is created later by
           `POST /organizations/bootstrap`, where the person types a real company
           name and picks a handle, instead of the backend guessing them from
@@ -105,15 +109,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
         '401':
-          description: Entra ID token missing, invalid, or expired
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >
+            The account is DEACTIVATED (code `ACCOUNT_DEACTIVATED`). No session
+            is established and no organization data is returned.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-        '403':
+        '409':
           description: >
-            The account is DEACTIVATED (error code ACCOUNT_DEACTIVATED). No
-            session is established and no organization data is returned.
+            The matching invite was accepted by a concurrent request between
+            lookup and acceptance. Retrying the call resolves it.
           content:
             application/json:
               schema:
@@ -145,32 +153,39 @@ paths:
   /organizations/bootstrap:
     post:
       tags: [ Organizations ]
-      summary: Complete org creation for a PENDING_ONBOARDING user
-      description: >
-        The explicit second step of org creation. Requires the authenticated
-        identity to have an existing User row with status PENDING_ONBOARDING —
-        this endpoint does not create a User, only completes one already created
-        by POST /auth/session's bootstrap branch.
+      summary: Create an organization for a PENDING_ONBOARDING user
+      description: |
+        Creates the caller's organization and makes them its `OWNER`. This is
+        the second step of sign-up: `POST /auth/session` (row 6) has already
+        created the caller's User row with status `PENDING_ONBOARDING`. This
+        endpoint never creates a User.
 
-        Free/consumer email providers (gmail.com, outlook.com, hotmail.com,
-        yahoo.com, icloud.com, protonmail.com, and similar) are never
-        auto-registered as this org's OrganizationDomain, even though the user's
-        own email is on file — those domains are shared by unrelated people, and
-        registering one would mean a later, completely unrelated signup from the
-        same provider hits a confusing 409 ("domain already claimed") against a
-        stranger's org they have no connection to, purely because both happen to
-        use the same free email provider. For a real company domain, the domain
-        is still auto-registered (unverified), subject to the same
-        global-uniqueness conflict handling: if another org already holds it,
-        this call fails with 409 rather than creating a duplicate — this can
-        happen if another person from the same real company already completed
-        bootstrap moments earlier. A hard 409 here, rather than silently
-        attaching the person to the existing org, respects that the person
-        explicitly typed a specific name and handle: silently joining them to
-        a different org they didn't request would override that stated intent,
-        and an error asking them to get an invite from a colleague instead is
-        the more honest outcome, while still preventing duplicate orgs for the
-        same real company.
+        **What it does**, in one transaction:
+
+        1. Creates the organization with the typed `name` and `handle`. Its
+           `supportEmail` starts as the caller's email.
+        2. Registers the caller's email domain as an unverified
+           `OrganizationDomain`, unless it is a free email provider (see below).
+        3. Sets the caller to `role: OWNER`, `status: ACTIVE`, linked to the
+           new organization.
+
+        **After a 201**, the client must refresh its session (call
+        `POST /auth/session` again) to pick up the new role and organization.
+
+        **Free email providers are never registered.** Domains such as
+        gmail.com, outlook.com, yahoo.com, icloud.com and proton.me are shared
+        by unrelated people, so they say nothing about which company someone
+        works for.
+
+        **Only a verified domain blocks a new organization.** Several
+        organizations may hold the same company domain unverified, because an
+        unverified record proves nothing: it only means someone with an email
+        there signed up first. Once an organization proves ownership of the
+        domain (DNS TXT, `POST /organizations/domains/{domainId}/verify`),
+        bootstrap refuses that domain with `DOMAIN_CLAIMED`, and new people
+        from that company should ask the verified organization for an invite.
+        Organizations that already hold the domain unverified keep working;
+        verification never moves or removes another organization's data.
       security:
         - entraBearerAuth: []
       requestBody:
@@ -182,20 +197,44 @@ paths:
       responses:
         '201':
           description: >
-            Organization created, user updated to organizationId set, role:
-            OWNER, status: ACTIVE. Response shape matches /auth/session's
-            AuthResponse.
+            Organization created. The caller is now its ACTIVE OWNER. Same
+            shape as the `POST /auth/session` response.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
-        '403':
-          description: No PENDING_ONBOARDING User row exists for this identity (e.g.
-            already onboarded, or never reached the bootstrap path)
-        '409':
+        '400':
           description: >
-            The handle is already taken, or the email's domain is already
-            claimed by another organization
+            The body fails validation (see
+            CreateOrganizationBootstrapRequest), or the caller's email has no
+            domain.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >
+            The caller is not PENDING_ONBOARDING: they already belong to an
+            organization, or have not called `POST /auth/session` yet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: |
+            A conflict with an existing organization. The `code` says which:
+
+            - `HANDLE_TAKEN`: another organization uses this handle. Pick
+              another.
+            - `DOMAIN_CLAIMED`: another organization has verified the caller's
+              email domain. Changing the handle will not help; ask that
+              organization for an invite.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       x-required-roles: []
       x-required-user-status:
         - PENDING_ONBOARDING
@@ -204,6 +243,9 @@ paths:
     get:
       tags: [ Organizations ]
       summary: Get current user's organization
+      description: >
+        Returns the organization the caller belongs to. The organization comes
+        from the caller's User record, never from the request.
       security:
         - entraBearerAuth: []
       responses:
@@ -213,6 +255,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Organization'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >
+            The caller has no active membership: PENDING_ONBOARDING, DEACTIVATED,
+            or no User row yet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       x-required-roles:
         - OWNER
         - ADMIN
@@ -288,7 +340,7 @@ paths:
         '403':
           description: Insufficient permissions
         '409':
-          description: Domain already claimed by another organization
+          description: This organization already holds the domain
       x-required-roles:
         - OWNER
 
@@ -298,9 +350,11 @@ paths:
       summary: Re-check the DNS TXT record and mark the domain verified if found
         (Owner only)
       description: >
-        Sets verified: true and verifiedAt on success. Does not affect
-        login/auth resolution, which no longer uses domain matching — this
-        exists as a reserved capability (see OrganizationDomain).
+        Sets verified: true and verifiedAt on success. A domain can be
+        verified by only one organization: if another organization has
+        already verified it, this fails with 409. Once verified, the domain
+        blocks new organizations in `POST /organizations/bootstrap`. Does not
+        affect sign-in, which never uses domain matching.
       security:
         - entraBearerAuth: []
       parameters:
@@ -321,6 +375,12 @@ paths:
           description: Insufficient permissions
         '404':
           description: Domain not found
+        '409':
+          description: Another organization has already verified this domain
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       x-required-roles:
         - OWNER
 
@@ -1545,19 +1605,22 @@ components:
     entraBearerAuth:
       type: oauth2
       description: >
-        Bearer token issued by Microsoft Entra ID External ID. The frontend
-        acquires this via MSAL/NextAuth against the app's Entra ID tenant; the
-        API validates it (signature, issuer, audience) using the tenant's OIDC
-        discovery document rather than issuing or storing credentials itself.
+        Access token issued by Microsoft Entra ID External ID (CIAM) for this
+        API. The web app (Auth.js) requests it at sign-in with the API's
+        `access` scope and sends it as the Bearer token. The API checks the
+        signature against the tenant's published keys, the issuer, the
+        audience, that `scp` contains `access`, and that the `oid` and `email`
+        claims are present. It never issues or stores credentials itself.
       flows:
         authorizationCode:
-          authorizationUrl: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize
-          tokenUrl: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token
+          authorizationUrl: https://{tenant}.ciamlogin.com/{tenant}/oauth2/v2.0/authorize
+          tokenUrl: https://{tenant}.ciamlogin.com/{tenant}/oauth2/v2.0/token
           scopes:
             openid: Sign in
             profile: Basic profile
             email: Email address
             offline_access: Refresh token
+            api://{clientId}/access: Call this API
 
     platformBearerAuth:
       type: oauth2
@@ -1572,6 +1635,16 @@ components:
           tokenUrl: https://login.microsoftonline.com/{platformTenant}/oauth2/v2.0/token
           scopes:
             openid: Sign in
+
+  responses:
+    Unauthorized:
+      description: >
+        No Bearer token, or the token is invalid or expired, lacks the `access`
+        scope, or is missing the `oid` or `email` claim.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
 
   parameters:
     PageParam:
@@ -2020,18 +2093,13 @@ components:
       type: object
       required: [ id, organizationId, domain, verified, verificationToken, verifiedAt, createdAt, updatedAt ]
       description: >
-        A domain associated with an organization. Auto-registered during
-        bootstrap (first user at a new org), or manually claimed via the
-        endpoints below. Its structural purpose is narrower than the name might
-        suggest: the domain field's global uniqueness constraint is what
-        prevents the bootstrap race condition (two people from a brand-new
-        company both trying to create an org within moments of each other) — it
-        does not drive login/auth resolution. Domain-based email matching was
-        removed as an auth mechanism (see the /auth/session resolution comment);
-        the manual claim/DNS-TXT-verify flow below currently has no consumer
-        that depends on `verified` being true, and is kept as a reserved
-        extension point (e.g. a future "verified organization" badge) rather
-        than removed outright.
+        A company email domain an organization uses. Registered unverified
+        during bootstrap from the owner's email (free providers excepted), or
+        claimed through the domain endpoints. Several organizations may hold
+        the same domain unverified; only one may hold it verified, and a
+        verified domain stops `POST /organizations/bootstrap` from creating
+        another organization for it. Domains never decide who can sign in or
+        which organization someone joins: joining is invite-only.
       properties:
         id:
           type: string
@@ -2043,13 +2111,9 @@ components:
           type: string
           example: acme.com
           description: >
-            Globally unique across the platform (verified or not) — no two
-            organizations can ever hold a claim on the same domain string,
-            regardless of verification status. This is what makes the bootstrap
-            race condition (two people from a new company signing up within
-            moments of each other) safely detectable rather than silently
-            creating duplicate orgs — see the /auth/session resolution-order
-            comment.
+            Unique per organization. Across organizations it is unique only
+            among verified rows: any number of organizations may hold it
+            unverified, but only one may have verified it.
         verified:
           type: boolean
         verificationToken:
@@ -2647,11 +2711,22 @@ components:
     Error:
       type: object
       required: [ message ]
+      description: >
+        Body of every error response. `message` is for people and may change.
+        `code` is for clients to branch on and is stable; it is present only
+        where a client needs to tell causes apart.
       properties:
         message:
           type: string
         code:
           type: string
+          description: |
+            Codes currently returned:
+
+            - `ACCOUNT_DEACTIVATED` (403, `POST /auth/session`)
+            - `HANDLE_TAKEN` (409, `POST /organizations/bootstrap`)
+            - `DOMAIN_CLAIMED` (409, `POST /organizations/bootstrap`): the
+              caller's email domain is verified by another organization
 
 security:
   - entraBearerAuth: []
