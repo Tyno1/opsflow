@@ -5,6 +5,7 @@ import {
 	listInvites,
 	revokeInvite,
 } from "@/controllers/organization/invite.js";
+import { getCurrentUserOrganisation } from "@/controllers/organization/me.js";
 import { authenticate } from "@/middleware/authenticate.js";
 import { requireMember } from "@/middleware/requireMember.js";
 
@@ -18,5 +19,6 @@ const inviteAdmins = requireMember("OWNER", "ADMIN");
 router.post("/invites", inviteAdmins, createInvite);
 router.get("/invites", inviteAdmins, listInvites);
 router.delete("/invites/:inviteId", inviteAdmins, revokeInvite);
+router.get("/me", requireMember(), getCurrentUserOrganisation);
 
 export default router;

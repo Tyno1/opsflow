@@ -144,7 +144,7 @@ Rules live in [`proxy.ts`](../apps/web/proxy.ts) and [`lib/rbac/route-access.ts`
 An Owner or Admin with `ACTIVE` status creates an invite (`POST /v1/organizations/invites`) with an email and a role.
 
 - **OWNER can't be granted by invite:** the API returns 403 `ROLE_NOT_INVITABLE`.
-- **Matching happens on first sign-in only:** the invite is applied when a *new* identity signs in with the same email (step "invite" in the flowchart above).
+- **Matching happens at sign-in:** the invite is applied when someone signs in with the invited email and is either new or still `PENDING_ONBOARDING` (step "invite" in the flowchart above). Someone already `ACTIVE` in another organization is not moved.
 
 ## Not built yet, and known gaps
 

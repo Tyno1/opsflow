@@ -17,7 +17,10 @@ export function DashboardHeader({
 				href="/dashboard"
 				className="font-display text-[1.15rem] font-semibold tracking-tight text-foreground md:text-lg"
 			>
-				Opsflow{organisationName && ` | ${organisationName}`}
+				Opsflow
+				{organisationName && (
+					<span className="text-primary">{` | ${organisationName}`}</span>
+				)}
 			</Link>
 			<div className="flex items-center gap-2">
 				<ThemeToggle />

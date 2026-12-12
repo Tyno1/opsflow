@@ -117,7 +117,7 @@ const result = NextAuth({
 		},
 		async session({ session, token }) {
 			if (session.user) {
-				session.user.id = token.userId ?? token.sub ?? "";
+				session.user.id = token.userId ?? "";
 				session.user.email = token.email ?? "";
 				session.user.role = token.role ?? null;
 				session.user.status = token.status ?? null;

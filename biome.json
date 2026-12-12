@@ -21,6 +21,12 @@
 	},
 	"overrides": [
 		{
+			"includes": ["docs/entra-branding/**"],
+			"linter": {
+				"enabled": false
+			}
+		},
+		{
 			"includes": ["**/public/**"],
 			"linter": {
 				"enabled": false
