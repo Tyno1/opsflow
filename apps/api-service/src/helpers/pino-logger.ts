@@ -18,4 +18,7 @@ export const logger = pino({
 		: { transport: { target: "pino-pretty", options: { colorize: true } } }),
 });
 
-export const httpLogger = pinoHttp({ logger });
+export const httpLogger = pinoHttp({
+	logger,
+	autoLogging: { ignore: (req) => !req.url?.startsWith("/v1/") },
+});

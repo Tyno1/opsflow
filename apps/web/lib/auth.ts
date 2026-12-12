@@ -161,3 +161,10 @@ export const handlers: NextAuthResult["handlers"] = result.handlers;
 export const auth: NextAuthResult["auth"] = result.auth;
 export const signIn: NextAuthResult["signIn"] = result.signIn;
 export const signOut: NextAuthResult["signOut"] = result.signOut;
+/**
+ * Re-reads the user's membership from the API (the jwt callback runs with
+ * trigger "update") and saves it in the session cookie. Call it from a server
+ * action after anything that changes the user's own status or role.
+ */
+export const updateSession: NextAuthResult["unstable_update"] =
+	result.unstable_update;

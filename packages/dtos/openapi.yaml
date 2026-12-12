@@ -1682,6 +1682,8 @@ components:
       properties:
         name:
           type: string
+          minLength: 1
+          maxLength: 100
           description: The organization's real name, typed by the user, never inferred.
         handle:
           type: string

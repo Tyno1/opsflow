@@ -67,7 +67,7 @@ export const zInvite = z.strictObject({
 });
 
 export const zCreateOrganizationBootstrapRequest = z.strictObject({
-    name: z.string(),
+    name: z.string().min(1).max(100),
     handle: z.string().min(3).max(40).regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/)
 });
 

@@ -20,6 +20,7 @@ Customise behaviour and sizing in the `M*` wrappers, not in the primitives.
 |---|---|
 | `MButton` | Button with `loading`, `startIcon`, `endIcon` |
 | `MIconButton` | Icon-only button; `label` is required for accessibility |
+| `MInput` | Text input with `label`, `description`, `error`, `startIcon`, `endIcon`; `size` `sm`/`md`/`lg` matches MButton heights. The label, help text and error are linked to the input for screen readers |
 | `MHeading` | `as` h1–h6, with a size scale per `context` (`"page"` or `"card"`), plus weight, font, tone and align |
 | `MFlex` | Flex layout: `direction`, `gap`, `align`, `justify`, `wrap`, `inline` |
 | `MCard` | Card with `title`, `description`, `action`, `footer`; `size` (padding) and `width` (max width) |
@@ -30,11 +31,11 @@ Sizes use one shared scale: `xs | sm | md | lg | xl` (`src/lib/size.ts`).
 
 ## Usage
 
-Import by path. There is no barrel file:
+Import from the layer (`atoms`, `molecules`, `organisms`), or by full path:
 
 ```tsx
-import { MCard } from "@repo/ui/components/molecules/MCard/MCard";
-import { MHeading } from "@repo/ui/components/atoms/MHeading/MHeading";
+import { MHeading, MInput } from "@repo/ui/components/atoms";
+import { MCard } from "@repo/ui/components/molecules";
 import { cn } from "@repo/ui/lib/utils";
 
 <MCard width="sm" size="lg">
@@ -46,7 +47,7 @@ The consuming app's Tailwind setup must scan this package, e.g. `@source "../../
 
 ## Conventions
 
-- One component per folder: `atoms/MButton/MButton.tsx`.
+- One component per folder, with an `index.ts`: `atoms/MButton/MButton.tsx` and `atoms/MButton/index.ts`. Add new components to the layer's `index.ts` too.
 - Relative imports have no file extension (the package uses `moduleResolution: Bundler`).
 - Variants are written with `cva`; class names are merged with `cn()`.
 
