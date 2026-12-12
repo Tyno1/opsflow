@@ -47,6 +47,25 @@ describe("isPublicPath", () => {
 });
 
 describe("canAccess", () => {
+	it("limits organization admin pages to owners and admins", () => {
+		for (const path of [
+			"/dashboard/analytics",
+			"/dashboard/team",
+			"/dashboard/departments",
+			"/dashboard/settings/domains",
+		]) {
+			expect(canAccess("OWNER", path)).toBe(true);
+			expect(canAccess("ADMIN", path)).toBe(true);
+			expect(canAccess("SPECIALIST", path)).toBe(false);
+			expect(canAccess("REQUESTER", path)).toBe(false);
+		}
+	});
+
+	it("limits the platform access log to owners", () => {
+		expect(canAccess("OWNER", "/dashboard/access-log")).toBe(true);
+		expect(canAccess("ADMIN", "/dashboard/access-log")).toBe(false);
+	});
+
 	it("limits /admin to owners and admins", () => {
 		expect(canAccess("OWNER", "/admin")).toBe(true);
 		expect(canAccess("ADMIN", "/admin/users")).toBe(true);

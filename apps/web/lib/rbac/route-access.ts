@@ -7,8 +7,24 @@ export const DEFAULT_AUTHENTICATED_PATH = "/dashboard";
 
 const PUBLIC_PATHS = ["/", SIGN_IN_PATH, "/pricing", "/about"] as const;
 
+export const DASHBOARD_PATHS = {
+	home: DEFAULT_AUTHENTICATED_PATH,
+	tickets: "/dashboard/tickets",
+	notifications: "/dashboard/notifications",
+	analytics: "/dashboard/analytics",
+	team: "/dashboard/team",
+	departments: "/dashboard/departments",
+	settings: "/dashboard/settings",
+	accessLog: "/dashboard/access-log",
+} as const;
+
 const ROUTE_ACCESS_RULES: { pathPrefix: string; roles: Role[] }[] = [
 	{ pathPrefix: "/admin", roles: ["OWNER", "ADMIN"] },
+	{ pathPrefix: DASHBOARD_PATHS.analytics, roles: ["OWNER", "ADMIN"] },
+	{ pathPrefix: DASHBOARD_PATHS.team, roles: ["OWNER", "ADMIN"] },
+	{ pathPrefix: DASHBOARD_PATHS.departments, roles: ["OWNER", "ADMIN"] },
+	{ pathPrefix: DASHBOARD_PATHS.settings, roles: ["OWNER", "ADMIN"] },
+	{ pathPrefix: DASHBOARD_PATHS.accessLog, roles: ["OWNER"] },
 ];
 
 export type SessionError =
