@@ -1,9 +1,7 @@
 # Product Requirements Document
 ## AI-Powered Multi-Tenant Helpdesk Platform
 
-**Author:** [Your Name]
 **Status:** Draft
-**Last updated:** [Date]
 
 ---
 
