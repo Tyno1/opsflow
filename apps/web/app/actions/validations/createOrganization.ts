@@ -2,15 +2,15 @@ import type { CreateOrganizationBootstrapRequest } from "@repo/dtos";
 import { zCreateOrganizationBootstrapRequest } from "@repo/dtos/validation";
 import { z } from "zod";
 
-export type CreateOrganisationField = keyof CreateOrganizationBootstrapRequest;
-export type CreateOrganisationFieldErrors = Partial<
-	Record<CreateOrganisationField, string>
+export type CreateOrganizationField = keyof CreateOrganizationBootstrapRequest;
+export type CreateOrganizationFieldErrors = Partial<
+	Record<CreateOrganizationField, string>
 >;
 
 type IssueCode = z.core.$ZodIssue["code"];
 
 const FIELD_MESSAGES: Record<
-	CreateOrganisationField,
+	CreateOrganizationField,
 	Partial<Record<IssueCode, string>>
 > = {
 	name: {
@@ -25,11 +25,11 @@ const FIELD_MESSAGES: Record<
 	},
 };
 
-const zCreateOrganisationForm = z
+const zCreateOrganizationForm = z
 	.object({ name: z.string().trim(), handle: z.string().trim() })
 	.pipe(zCreateOrganizationBootstrapRequest);
 
-export function readCreateOrganisationForm(
+export function readCreateOrganizationForm(
 	formData: FormData,
 ): CreateOrganizationBootstrapRequest {
 	return {
@@ -38,14 +38,14 @@ export function readCreateOrganisationForm(
 	};
 }
 
-export function validateCreateOrganisation(
+export function validateCreateOrganization(
 	values: CreateOrganizationBootstrapRequest,
 ):
 	| { data: CreateOrganizationBootstrapRequest; fieldErrors?: undefined }
-	| { data?: undefined; fieldErrors: CreateOrganisationFieldErrors } {
-	const result = zCreateOrganisationForm.safeParse(values, {
+	| { data?: undefined; fieldErrors: CreateOrganizationFieldErrors } {
+	const result = zCreateOrganizationForm.safeParse(values, {
 		error: (issue) =>
-			FIELD_MESSAGES[issue.path?.[0] as CreateOrganisationField]?.[issue.code],
+			FIELD_MESSAGES[issue.path?.[0] as CreateOrganizationField]?.[issue.code],
 	});
 	if (result.success) return { data: result.data };
 

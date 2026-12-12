@@ -1,6 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { DashboardHeader } from "@/app/components/DashboardHeader";
-import { getOrganisation } from "@/lib/api/organisation/getOrganisation";
+import { getCurrentOrganization } from "@/lib/api/organization/getCurrentOrganization";
 import { requireSession } from "@/lib/session";
 
 export default async function DashboardLayout({
@@ -9,7 +9,7 @@ export default async function DashboardLayout({
 	children: React.ReactNode;
 }) {
 	const session = await requireSession();
-	const organisation = await getOrganisation().catch((error) => {
+	const organization = await getCurrentOrganization().catch((error) => {
 		unstable_rethrow(error);
 		return null;
 	});
@@ -17,7 +17,7 @@ export default async function DashboardLayout({
 	return (
 		<div className="relative isolate min-h-svh bg-linear-to-br from-background via-background-mid to-background-deep text-foreground">
 			<DashboardHeader
-				organisationName={organisation?.name}
+				organizationName={organization?.name}
 				email={session.user.email}
 			/>
 			{children}

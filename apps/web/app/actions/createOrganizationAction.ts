@@ -6,24 +6,24 @@ import { ApiError, apiFetch } from "@/lib/api/client";
 import { updateSession } from "@/lib/auth";
 import { DEFAULT_AUTHENTICATED_PATH } from "@/lib/rbac/route-access";
 import {
-	type CreateOrganisationFieldErrors,
-	readCreateOrganisationForm,
-	validateCreateOrganisation,
-} from "./validations/createOrganisation";
+	type CreateOrganizationFieldErrors,
+	readCreateOrganizationForm,
+	validateCreateOrganization,
+} from "./validations/createOrganization";
 
-export type CreateOrganisationState = {
+export type CreateOrganizationState = {
 	values: CreateOrganizationBootstrapRequest;
-	fieldErrors?: CreateOrganisationFieldErrors;
+	fieldErrors?: CreateOrganizationFieldErrors;
 	formError?: string;
 };
 
-export async function createOrganisationServerAction(
-	_previousState: CreateOrganisationState,
+export async function createOrganizationServerAction(
+	_previousState: CreateOrganizationState,
 	formData: FormData,
-): Promise<CreateOrganisationState> {
-	const values = readCreateOrganisationForm(formData);
+): Promise<CreateOrganizationState> {
+	const values = readCreateOrganizationForm(formData);
 
-	const { data, fieldErrors } = validateCreateOrganisation(values);
+	const { data, fieldErrors } = validateCreateOrganization(values);
 	if (!data) return { values, fieldErrors };
 
 	try {

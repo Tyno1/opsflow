@@ -4,7 +4,7 @@ import { getAuthorizedMember } from "@/middleware/requireMember.js";
 import { getMemberOrganization } from "@/services/organization/me.js";
 import { sendJson } from "@/utils/sendJson.js";
 
-export async function getCurrentUserOrganisation(req: Request, res: Response) {
+export async function getCurrentOrganization(req: Request, res: Response) {
 	const organization = await getMemberOrganization(getAuthorizedMember(req));
 
 	sendJson(res, 200, zGetOrganizationsMeResponse, organization);

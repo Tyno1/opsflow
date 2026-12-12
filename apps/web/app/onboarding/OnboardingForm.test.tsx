@@ -5,8 +5,8 @@ import { OnboardingForm } from "./OnboardingForm";
 
 const action = vi.hoisted(() => vi.fn());
 
-vi.mock("@/app/actions/createOrganisationAction", () => ({
-	createOrganisationServerAction: action,
+vi.mock("@/app/actions/createOrganizationAction", () => ({
+	createOrganizationServerAction: action,
 }));
 
 afterEach(() => {

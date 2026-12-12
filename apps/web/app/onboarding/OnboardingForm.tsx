@@ -3,28 +3,28 @@
 import { MButton, MInput } from "@repo/ui/components/atoms";
 import { type FocusEvent, useActionState, useState } from "react";
 import {
-	type CreateOrganisationState,
-	createOrganisationServerAction,
-} from "@/app/actions/createOrganisationAction";
+	type CreateOrganizationState,
+	createOrganizationServerAction,
+} from "@/app/actions/createOrganizationAction";
 import {
-	type CreateOrganisationField,
-	type CreateOrganisationFieldErrors,
-	readCreateOrganisationForm,
-	validateCreateOrganisation,
-} from "@/app/actions/validations/createOrganisation";
+	type CreateOrganizationField,
+	type CreateOrganizationFieldErrors,
+	readCreateOrganizationForm,
+	validateCreateOrganization,
+} from "@/app/actions/validations/createOrganization";
 
-const initialState: CreateOrganisationState = {
+const initialState: CreateOrganizationState = {
 	values: { name: "", handle: "" },
 };
 
 export function OnboardingForm() {
 	const [state, formAction, pending] = useActionState(
-		createOrganisationServerAction,
+		createOrganizationServerAction,
 		initialState,
 	);
 	const [edited, setEdited] = useState<{
-		after: CreateOrganisationState;
-		errors: CreateOrganisationFieldErrors;
+		after: CreateOrganizationState;
+		errors: CreateOrganizationFieldErrors;
 	}>({ after: initialState, errors: {} });
 	const errors =
 		edited.after === state ? edited.errors : (state.fieldErrors ?? {});
@@ -32,9 +32,9 @@ export function OnboardingForm() {
 	function handleBlur(event: FocusEvent<HTMLInputElement>) {
 		const { form, name } = event.currentTarget;
 		if (!form) return;
-		const field = name as CreateOrganisationField;
-		const { fieldErrors } = validateCreateOrganisation(
-			readCreateOrganisationForm(new FormData(form)),
+		const field = name as CreateOrganizationField;
+		const { fieldErrors } = validateCreateOrganization(
+			readCreateOrganizationForm(new FormData(form)),
 		);
 		setEdited({
 			after: state,
