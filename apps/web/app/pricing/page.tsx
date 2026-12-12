@@ -2,6 +2,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
+import { Container } from "@/app/components/Container";
 import HomeLayoutWrapper from "@/app/components/HomeLayoutWrapper";
 
 const plans = [
@@ -43,7 +44,7 @@ export default function PricingPage() {
 
 	return (
 		<HomeLayoutWrapper>
-			<main className="relative z-10 px-6 pt-[5.75rem] pb-24 md:px-10 md:pt-28 md:pb-32">
+			<Container className="relative z-10 pt-[5.75rem] pb-24 md:pt-28 md:pb-32">
 				<section className="mx-auto max-w-3xl pt-10 pb-14 md:pt-14 md:pb-20">
 					<motion.p
 						className="font-display m-0 text-[clamp(2.6rem,8vw,4.2rem)] leading-[0.94] font-bold tracking-[-0.05em] text-foreground"
@@ -137,7 +138,7 @@ export default function PricingPage() {
 						</motion.article>
 					))}
 				</section>
-			</main>
+			</Container>
 		</HomeLayoutWrapper>
 	);
 }

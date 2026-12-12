@@ -64,6 +64,7 @@ app/
 └── components/    # app-specific components (Container, DashboardHeader, …)
 lib/
 ├── auth.ts        # Auth.js configuration
+├── session.ts     # getSession(): auth() cached per request, for server components
 ├── api/           # calls to api-service
 └── rbac/          # route access rules
 proxy.ts           # request-time redirects

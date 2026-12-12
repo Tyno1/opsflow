@@ -3,17 +3,21 @@ import { ThemeToggle } from "../ThemeToggle";
 import { UserMenu } from "./UserMenu";
 
 type DashboardHeaderProps = {
-	email?: string | null;
+	email: string;
+	organisationName?: string;
 };
 
-export function DashboardHeader({ email }: DashboardHeaderProps) {
+export function DashboardHeader({
+	email,
+	organisationName,
+}: DashboardHeaderProps) {
 	return (
 		<header className="sticky top-0 z-20 flex items-center justify-between border-b border-border-soft px-6 py-4 backdrop-blur md:px-10">
 			<Link
 				href="/dashboard"
 				className="font-display text-[1.15rem] font-semibold tracking-tight text-foreground md:text-lg"
 			>
-				Opsflow
+				Opsflow{organisationName && ` | ${organisationName}`}
 			</Link>
 			<div className="flex items-center gap-2">
 				<ThemeToggle />

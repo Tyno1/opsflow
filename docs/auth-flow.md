@@ -30,7 +30,7 @@ sequenceDiagram
 ```
 
 1. **Sign in.** `/auth/sign-in` starts the Entra ID (CIAM) sign-in through Auth.js ([`apps/web/lib/auth.ts`](../apps/web/lib/auth.ts)).
-2. **Sync with the API.** In the Auth.js `jwt` callback, the web app sends its access token (see [Tokens](#tokens)) to `POST /v1/auth/session`, through `callApi` in [`lib/api/client.ts`](../apps/web/lib/api/client.ts). This happens at sign-in, each time the token is refreshed, and whenever the app calls Auth.js `update()`.
+2. **Sync with the API.** In the Auth.js `jwt` callback, the web app sends its access token (see [Tokens](#tokens)) to `POST /v1/auth/session`, through `callApi` in [`lib/api/client.ts`](../apps/web/lib/api/client.ts). This happens at sign-in, each time the token is refreshed, and whenever a server action calls `updateSession()`.
 3. **The API resolves the user.**
    - The auth middleware verifies the token against the tenant's keys and pulls out `oid`, `email` and `name` ([`services/auth/session.ts`](../apps/api-service/src/services/auth/session.ts)).
    - [`provision.ts`](../apps/api-service/src/services/auth/provision.ts) then finds or creates the user (next section).
@@ -57,7 +57,9 @@ The web server is the API's only caller. The browser never holds a token: tokens
 
 **Calling the API from pages.** Server components, server actions and route handlers use `apiFetch` from [`lib/api/client.ts`](../apps/web/lib/api/client.ts). It reads the token from the session cookie and adds the `Authorization` header. If the request's cookie still holds an expiring token, it refreshes the token for that call. It throws `ApiError(status, code)` on any non-2xx response.
 
-**Keeping the session current.** Role, status and organization are re-read from the API whenever the token is refreshed, so a role change or a deactivation reaches the web session within one token lifetime (about an hour). After an action that changes them right away, such as creating an organization, call Auth.js `update()`; the `jwt` callback then re-syncs at once. The API itself never relies on the session: it reads status and role from the database on every request.
+**Keeping the session current.** Role, status and organization are re-read from the API whenever the token is refreshed, so a role change or a deactivation reaches the web session within one token lifetime (about an hour). After an action that changes them right away, such as creating an organization, the server action calls `updateSession()` (exported from `lib/auth.ts`); the `jwt` callback then re-syncs at once. The API itself never relies on the session: it reads status and role from the database on every request.
+
+**Reading the session in pages.** Server components call `getSession()` from [`lib/session.ts`](../apps/web/lib/session.ts), not `auth()` directly. It is `auth()` wrapped in React's `cache()`, so a layout, a page and their components share one result per request. Without it, each `auth()` call decrypts the cookie again and, in the minute before the token expires, refreshes it again: server components can't save the refreshed cookie, only `proxy.ts` can. Client components get what they need as props; the app has no `SessionProvider` or `useSession()`. The session decides what to show; access control stays in `proxy.ts` and the API.
 
 ### API scope setup in Entra
 
@@ -147,12 +149,10 @@ An Owner or Admin with `ACTIVE` status creates an invite (`POST /v1/organization
 ## Not built yet, and known gaps
 
 **Missing pieces**
-- **No onboarding form.** `/onboarding` is a placeholder page, so nothing in the web app calls `POST /organizations/bootstrap` yet.
-- **The onboarding form must call `update()`.** After bootstrap succeeds, it should call Auth.js `update()` so the session switches to `ACTIVE` straight away. Without that call, the switch happens at the next token refresh.
 - **Spec routes not built:** `GET /auth/me`, the user management routes, and the API-side guard that limits `PENDING_ONBOARDING` users to bootstrap and `/auth/me`.
 
 **Known gaps**
-- **Role and status changes reach the web session at the next token refresh** (up to about an hour), unless `update()` is called. This affects which pages the web app shows; the API always checks the database.
+- **Role and status changes reach the web session at the next token refresh** (up to about an hour), unless a server action calls `updateSession()`. This affects which pages the web app shows; the API always checks the database.
 - **Refresh has no end-to-end test.** The token helpers have unit tests, but the full refresh needs a real Entra sign-in.
 
 ## Failure handling

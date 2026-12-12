@@ -2,6 +2,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
+import { Container } from "@/app/components/Container";
 import HomeLayoutWrapper from "@/app/components/HomeLayoutWrapper";
 import { StatusDot } from "@/app/components/StatusDot";
 import FaqSection from "./FaqSection";
@@ -26,7 +27,8 @@ export default function Home() {
 
 	return (
 		<HomeLayoutWrapper>
-			<main>
+			{/* Each section sets its own padding. */}
+			<Container className="px-0 md:px-0">
 				<section className="relative flex min-h-svh flex-col justify-start px-6 pt-[5.75rem] pb-[min(48svh,22rem)] md:px-10 md:pt-28 md:pb-[min(52svh,26rem)]">
 					<div className="relative z-10 flex max-w-xl flex-col gap-4 py-5 md:py-6">
 						<motion.p
@@ -315,7 +317,7 @@ export default function Home() {
 						</div>
 					</div>
 				</section>
-			</main>
+			</Container>
 
 			<footer className="relative z-10 border-t border-border px-6 py-10 md:px-10">
 				<div className="mx-auto flex max-w-5xl flex-col gap-6 md:flex-row md:items-center md:justify-between">

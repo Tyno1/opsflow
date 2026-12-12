@@ -5,7 +5,7 @@ import { LogOutIcon, UserIcon } from "lucide-react";
 import { signOutAction } from "@/app/actions/authServerActions";
 
 type UserMenuProps = {
-	email?: string | null;
+	email: string;
 };
 
 export function UserMenu({ email }: UserMenuProps) {

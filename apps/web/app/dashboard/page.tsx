@@ -5,7 +5,7 @@ import { MCard } from "@repo/ui/components/molecules/MCard/MCard";
 import { PlusIcon } from "lucide-react";
 import { Container } from "@/app/components/Container";
 import { StatusDot } from "@/app/components/StatusDot";
-import { auth } from "@/lib/auth";
+import { getSession } from "@/lib/session";
 import { queues, recentTickets, stats } from "./dashboard-content";
 
 export const metadata = { title: "Dashboard" };
@@ -13,7 +13,7 @@ export const metadata = { title: "Dashboard" };
 const maxQueue = Math.max(...queues.map((queue) => queue.open));
 
 export default async function DashboardPage() {
-	const session = await auth();
+	const session = await getSession();
 	console.log("session", session);
 
 	return (

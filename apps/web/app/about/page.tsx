@@ -2,6 +2,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
+import { Container } from "@/app/components/Container";
 import HomeLayoutWrapper from "@/app/components/HomeLayoutWrapper";
 
 const rise = {
@@ -14,7 +15,7 @@ export default function AboutPage() {
 
 	return (
 		<HomeLayoutWrapper>
-			<main className="relative z-10 px-6 pt-[5.75rem] pb-24 md:px-10 md:pt-28 md:pb-32">
+			<Container className="relative z-10 pt-[5.75rem] pb-24 md:pt-28 md:pb-32">
 				<section className="mx-auto flex min-h-[70svh] max-w-3xl flex-col justify-center gap-5 py-10">
 					<motion.p
 						className="font-display m-0 text-[clamp(3rem,10vw,5rem)] leading-[0.92] font-bold tracking-[-0.05em] text-foreground"
@@ -108,7 +109,7 @@ export default function AboutPage() {
 						</Link>
 					</div>
 				</section>
-			</main>
+			</Container>
 		</HomeLayoutWrapper>
 	);
 }
