@@ -19,8 +19,9 @@ Customise behaviour and sizing in the `M*` wrappers, not in the primitives.
 | Component | Summary |
 |---|---|
 | `MButton` | Button with `loading`, `startIcon`, `endIcon` |
-| `MIconButton` | Icon-only button; `label` is required for accessibility |
+| `MIconButton` | Icon-only button; `label` is required for accessibility. `variant` sets how filled it is (`ghost`, `soft`, `solid`, `outline`) and `tone` its colour (`neutral`, `primary`, `destructive`); the default is a neutral ghost button |
 | `MInput` | Text input with `label`, `description`, `error`, `startIcon`, `endIcon`; `size` `sm`/`md`/`lg` matches MButton heights. The label, help text and error are linked to the input for screen readers |
+| `MDivider` | A horizontal or vertical line between content. `spacing` (`none`–`xl`) adds margin on both sides, `tone` is `default` or `soft`, and `label` puts text such as "or" in the middle of a horizontal divider |
 | `MHeading` | `as` h1–h6, with a size scale per `context` (`"page"` or `"card"`), plus weight, font, tone and align |
 | `MFlex` | Flex layout: `direction`, `gap`, `align`, `justify`, `wrap`, `inline` |
 | `MCard` | Card with `title`, `description`, `action`, `footer`; `size` (padding) and `width` (max width) |

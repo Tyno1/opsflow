@@ -11,6 +11,7 @@ type SidebarItemProps = {
 	href: string;
 	icon: ReactNode;
 	exact?: boolean;
+	expanded: boolean;
 };
 
 export function SidebarItem({
@@ -18,6 +19,7 @@ export function SidebarItem({
 	href,
 	icon,
 	exact = false,
+	expanded,
 }: SidebarItemProps) {
 	const pathname = usePathname();
 	const active = exact ? pathname === href : matchesPath(pathname, href);
@@ -26,15 +28,23 @@ export function SidebarItem({
 		<Link
 			href={href}
 			aria-current={active ? "page" : undefined}
+			title={expanded ? undefined : label}
 			className={cn(
-				"flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition [&_svg]:size-4",
+				"flex w-full items-center rounded-md px-3 py-2 text-sm font-medium transition-colors [&_svg]:size-4 [&_svg]:shrink-0",
 				active
 					? "bg-primary/10 text-foreground [&_svg]:text-primary-bright"
 					: "text-muted-foreground hover:bg-primary/10 hover:text-foreground",
 			)}
 		>
 			{icon}
-			{label}
+			<span
+				className={cn(
+					"overflow-hidden whitespace-nowrap transition-[max-width,opacity,margin] duration-200 ease-out motion-reduce:transition-none",
+					expanded ? "ml-3 max-w-40 opacity-100" : "ml-0 max-w-0 opacity-0",
+				)}
+			>
+				{label}
+			</span>
 		</Link>
 	);
 }
