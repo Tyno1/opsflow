@@ -5,8 +5,6 @@
 	"private": true,
 	"scripts": {
 		"dev": "tsx watch src/index.ts",
-		"build": "tsc",
-		"start": "node dist/index.js",
 		"check": "biome check .",
 		"check:fix": "biome check --write .",
 		"check-types": "tsc --noEmit"

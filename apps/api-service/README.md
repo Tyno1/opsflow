@@ -43,7 +43,7 @@ Copy `.env.example` to `.env`.
 | `DATABASE_URL` | yes | — | Local PostgreSQL connection string |
 | `AUTH_CIAM_TENANT_ID` | yes | — | Entra ID (CIAM) tenant used to verify tokens |
 | `AUTH_API_AUDIENCE` | yes | — | Accepted access-token audience: the app registration's client ID (comma-separated if more than one) |
-| `ALLOWED_ORIGINS` | no | none | Comma-separated CORS origins, e.g. `http://localhost:3000` |
+| `ALLOWED_ORIGINS` | no | none | Comma-separated CORS origins, e.g. `http://localhost:3000,http://localhost:3001` (the web app and the API docs) |
 | `PORT` | no | `4000` | Server port |
 | `LOG_LEVEL` | no | `info` | pino log level |
 | `NODE_ENV` | no | — | `production` turns off pretty logs and the response contract check |

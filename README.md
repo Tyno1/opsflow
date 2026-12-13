@@ -11,7 +11,7 @@ Built with [Turborepo](https://turborepo.dev), npm workspaces, and TypeScript.
 | App | Port | Description |
 |-----|------|-------------|
 | [`web`](./apps/web) | 3000 | Main Next.js frontend (Auth.js + Microsoft Entra ID) |
-| [`docs`](./apps/docs) | 3001 | Swagger UI for the API spec |
+| [`docs`](./apps/docs) | 3001 | Swagger UI for the OpenAPI spec |
 | [`api-service`](./apps/api-service) | 4000 | Express API server (`/v1/*`), Prisma + PostgreSQL |
 
 ### Packages
@@ -53,6 +53,14 @@ npm run dev -- --filter=docs
 npm run dev -- --filter=api-service
 ```
 
+Open the API docs on their own (no API server or database needed):
+
+```sh
+npm run docs
+```
+
+Then go to `http://localhost:3001/docs`.
+
 ### Other commands
 
 ```sh
@@ -90,7 +98,7 @@ openapi.yaml ──(npm run gen)──► @repo/dtos             TypeScript type
 
 To change the API, edit the spec, run `npm run gen`, and let the type errors show you what needs updating. See [`packages/dtos/README.md`](./packages/dtos/README.md) for the spec conventions.
 
-The local API server runs at `http://localhost:4000/v1`. Interactive docs are at `http://localhost:3001/docs`.
+The local API server runs at `http://localhost:4000/v1`. The API reference runs separately: `npm run docs`, then `http://localhost:3001/docs`.
 
 ## Documents
 
