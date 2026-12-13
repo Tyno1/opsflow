@@ -1,14 +1,15 @@
 import { cn } from "cn";
 import * as React from "react";
+import type { Size } from "../../../lib/size";
 import { Input } from "../../primitives/input";
 
-type InputSize = "sm" | "md" | "lg";
-
-/** Heights match MButton's sm / default / lg, so inputs and buttons line up. */
-const sizeClassName: Record<InputSize, string> = {
+/** Heights match MButton and MIconButton at the same size, so they line up in a row. */
+const sizeClassName: Record<Size, string> = {
+	xs: "h-6 text-xs",
 	sm: "h-7 text-[0.8rem]",
 	md: "h-8",
 	lg: "h-9",
+	xl: "h-10",
 };
 
 export type MInputProps = Omit<React.ComponentProps<typeof Input>, "size"> & {
@@ -17,7 +18,7 @@ export type MInputProps = Omit<React.ComponentProps<typeof Input>, "size"> & {
 	error?: React.ReactNode;
 	startIcon?: React.ReactNode;
 	endIcon?: React.ReactNode;
-	size?: InputSize;
+	size?: Size;
 	containerClassName?: string;
 };
 

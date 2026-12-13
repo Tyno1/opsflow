@@ -1,15 +1,26 @@
-import { clsx } from "cn";
+import { cn } from "cn";
 import { LoaderCircleIcon } from "lucide-react";
 import type * as React from "react";
+import type { Size } from "../../../lib/size";
 import { Button } from "../../primitives/button";
 
-export type MButtonProps = React.ComponentProps<typeof Button> & {
+const primitiveSize = {
+	xs: "xs",
+	sm: "sm",
+	md: "default",
+	lg: "lg",
+	xl: "xl",
+} as const satisfies Record<Size, React.ComponentProps<typeof Button>["size"]>;
+
+export type MButtonProps = Omit<React.ComponentProps<typeof Button>, "size"> & {
+	size?: Size;
 	loading?: boolean;
 	startIcon?: React.ReactNode;
 	endIcon?: React.ReactNode;
 };
 
 export const MButton = ({
+	size = "md",
 	loading = false,
 	startIcon,
 	endIcon,
@@ -18,8 +29,6 @@ export const MButton = ({
 	className,
 	...props
 }: MButtonProps) => {
-	const defaultStyle = "cursor-pointer";
-
 	const leading = loading ? (
 		<LoaderCircleIcon className="animate-spin" aria-hidden="true" />
 	) : (
@@ -30,7 +39,8 @@ export const MButton = ({
 		<Button
 			disabled={disabled || loading}
 			aria-busy={loading || undefined}
-			className={clsx(`${defaultStyle} ${className}`)}
+			size={primitiveSize[size]}
+			className={cn("cursor-pointer", className)}
 			{...props}
 		>
 			{leading ? (

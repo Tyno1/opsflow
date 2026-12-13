@@ -1,9 +1,16 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import type * as React from "react";
+import type { Size } from "../../../lib/size";
 import { Button } from "../../primitives/button";
 
-type IconSize = "icon" | "icon-xs" | "icon-sm" | "icon-lg";
+const primitiveSize = {
+	xs: "icon-xs",
+	sm: "icon-sm",
+	md: "icon",
+	lg: "icon-lg",
+	xl: "icon-xl",
+} as const satisfies Record<Size, React.ComponentProps<typeof Button>["size"]>;
 
 const iconButtonVariants = cva("cursor-pointer", {
 	variants: {
@@ -99,21 +106,17 @@ export type MIconButtonProps = Omit<
 	React.ComponentProps<typeof Button>,
 	"size" | "variant" | "children"
 > & {
-	/** The icon to render. */
 	icon: React.ReactNode;
-	/** Accessible name; icon-only buttons have no visible text. */
 	label: string;
-	size?: IconSize;
-	/** How filled the button is. */
+	size?: Size;
 	variant?: NonNullable<IconButtonVariants["variant"]>;
-	/** Which colour it uses. */
 	tone?: NonNullable<IconButtonVariants["tone"]>;
 };
 
 export const MIconButton = ({
 	icon,
 	label,
-	size = "icon",
+	size = "md",
 	variant = "ghost",
 	tone = "primary",
 	className,
@@ -121,7 +124,7 @@ export const MIconButton = ({
 }: MIconButtonProps) => {
 	return (
 		<Button
-			size={size}
+			size={primitiveSize[size]}
 			variant={null}
 			aria-label={label}
 			title={label}
