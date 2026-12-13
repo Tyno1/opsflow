@@ -8,7 +8,6 @@ type ElementProps<T extends ElementType> = {
 export type ContainerProps<T extends ElementType = "main"> = ElementProps<T> &
 	Omit<ComponentProps<T>, keyof ElementProps<T>>;
 
-/** Generic page wrapper: renders `main` with the standard page gutters. Pages add their own layout via `className`. */
 export const Container = <T extends ElementType = "main">({
 	as,
 	className,

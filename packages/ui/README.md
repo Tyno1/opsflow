@@ -26,6 +26,7 @@ Customise behaviour and sizing in the `M*` wrappers, not in the primitives.
 | `MFlex` | Flex layout: `direction`, `gap`, `align`, `justify`, `wrap`, `inline` |
 | `MCard` | Card with `title`, `description`, `action`, `footer`; `size` (padding) and `width` (max width) |
 | `MAccordion` | Accordion built from an `items` array |
+| `MDialog` | Modal dialog with `title`, `description`, `footer`; `trigger` takes the element that opens it (e.g. an `MButton`). Pass `open` and `onOpenChange` to control it |
 | `MDropdownMenu` | Dropdown built from an `items` array (item, separator, label, checkbox, radio, submenu) |
 
 Sizes use one shared scale: `xs | sm | md | lg | xl` (`src/lib/size.ts`).

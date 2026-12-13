@@ -3,8 +3,11 @@ import { MFlex } from "@repo/ui/components/atoms/MFlex/MFlex";
 import { MHeading } from "@repo/ui/components/atoms/MHeading/MHeading";
 import { MCard } from "@repo/ui/components/molecules/MCard/MCard";
 import { PlusIcon } from "lucide-react";
-import { Container } from "@/app/components/Container";
 import { StatusDot } from "@/app/components/StatusDot";
+import {
+	DashboardContainer,
+	DashboardHeading,
+} from "@/components/DashboardPageReusable";
 import { queues, recentTickets, stats } from "./dashboard-content";
 
 export const metadata = { title: "Dashboard" };
@@ -13,22 +16,12 @@ const maxQueue = Math.max(...queues.map((queue) => queue.open));
 
 export default async function DashboardPage() {
 	return (
-		<Container className="mx-auto flex max-w-6xl flex-col gap-8 py-8 md:py-10">
-			<MFlex
-				direction="col"
-				gap="md"
-				className="sm:flex-row sm:items-end sm:justify-between"
-			>
-				<div>
-					<MHeading as="h1" size="h3">
-						Dashboard
-					</MHeading>
-					<p className="mt-1 mb-0 text-sm text-muted-foreground">
-						What needs attention across your queues today.
-					</p>
-				</div>
-				<MButton startIcon={<PlusIcon />}>New ticket</MButton>
-			</MFlex>
+		<DashboardContainer>
+			<DashboardHeading
+				title="Dashboard"
+				description="What needs attention across your queues today."
+				actions={<MButton startIcon={<PlusIcon />}>New ticket</MButton>}
+			/>
 
 			<section
 				aria-label="Summary"
@@ -114,6 +107,6 @@ export default async function DashboardPage() {
 					</ul>
 				</MCard>
 			</div>
-		</Container>
+		</DashboardContainer>
 	);
 }
