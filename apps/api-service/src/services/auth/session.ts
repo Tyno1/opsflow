@@ -34,8 +34,8 @@ function parseEntraIdClaims(payload: JWTPayload): EntraIdClaims {
 	}
 
 	const name =
-		typeof payload.name === "string" && payload.name.length > 0
-			? payload.name
+		typeof payload.name === "string" && payload.name.trim().length > 0
+			? payload.name.trim()
 			: email;
 
 	return { email: email.toLowerCase(), oid, name };
