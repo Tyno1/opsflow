@@ -181,7 +181,7 @@ export type AnalyticsOverview = {
 
 export type PaginatedNotifications = {
     data: Array<Notification>;
-    page: number;
+    offset: number;
     limit: number;
     total: number;
 };
@@ -308,14 +308,14 @@ export type User = {
 
 export type PaginatedUsers = {
     data: Array<User>;
-    page: number;
+    offset: number;
     limit: number;
     total: number;
 };
 
 export type PaginatedOrganizations = {
     data: Array<Organization>;
-    page: number;
+    offset: number;
     limit: number;
     total: number;
 };
@@ -356,7 +356,7 @@ export type Ticket = {
 
 export type PaginatedTickets = {
     data: Array<Ticket>;
-    page: number;
+    offset: number;
     limit: number;
     total: number;
 };
@@ -538,7 +538,7 @@ export type PlatformAccessSession = {
 
 export type PaginatedPlatformAccessSessions = {
     data: Array<PlatformAccessSession>;
-    page: number;
+    offset: number;
     limit: number;
     total: number;
 };
@@ -566,7 +566,10 @@ export type Error = {
     code?: string;
 };
 
-export type PageParam = number;
+/**
+ * Number of rows to skip before the first one returned
+ */
+export type OffsetParam = number;
 
 export type LimitParam = number;
 
@@ -1247,16 +1250,42 @@ export type GetUsersData = {
     body?: never;
     path?: never;
     query?: {
-        page?: number;
+        /**
+         * Number of rows to skip before the first one returned
+         */
+        offset?: number;
         limit?: number;
+        /**
+         * Case-insensitive match on part of the user's name
+         */
+        name?: string;
+        /**
+         * Case-insensitive match on part of the user's email. Combined with `name`, a user must match both.
+         *
+         */
+        email?: string;
         role?: Role;
         /**
-         * Filter by user status
+         * Filter by user status. PENDING_ONBOARDING is not offered: those users have no organization yet, so they never appear here.
+         *
          */
         status?: 'ACTIVE' | 'DEACTIVATED';
     };
     url: '/users';
 };
+
+export type GetUsersErrors = {
+    /**
+     * Invalid query parameter
+     */
+    400: Error;
+    /**
+     * Insufficient permissions (caller is not an ACTIVE OWNER or ADMIN)
+     */
+    403: Error;
+};
+
+export type GetUsersError = GetUsersErrors[keyof GetUsersErrors];
 
 export type GetUsersResponses = {
     /**
@@ -1361,7 +1390,10 @@ export type GetTicketsData = {
     body?: never;
     path?: never;
     query?: {
-        page?: number;
+        /**
+         * Number of rows to skip before the first one returned
+         */
+        offset?: number;
         limit?: number;
         status?: TicketStatus;
         priority?: TicketPriority;
@@ -1577,7 +1609,10 @@ export type GetTicketsByTicketIdActivityData = {
         ticketId: string;
     };
     query?: {
-        page?: number;
+        /**
+         * Number of rows to skip before the first one returned
+         */
+        offset?: number;
         limit?: number;
     };
     url: '/tickets/{ticketId}/activity';
@@ -1605,7 +1640,10 @@ export type GetTicketsByTicketIdAssignmentsData = {
         ticketId: string;
     };
     query?: {
-        page?: number;
+        /**
+         * Number of rows to skip before the first one returned
+         */
+        offset?: number;
         limit?: number;
     };
     url: '/tickets/{ticketId}/assignments';
@@ -1633,7 +1671,10 @@ export type GetTicketsByTicketIdSummariesData = {
         ticketId: string;
     };
     query?: {
-        page?: number;
+        /**
+         * Number of rows to skip before the first one returned
+         */
+        offset?: number;
         limit?: number;
     };
     url: '/tickets/{ticketId}/summaries';
@@ -1654,7 +1695,10 @@ export type GetTicketsByTicketIdClassificationsData = {
         ticketId: string;
     };
     query?: {
-        page?: number;
+        /**
+         * Number of rows to skip before the first one returned
+         */
+        offset?: number;
         limit?: number;
     };
     url: '/tickets/{ticketId}/classifications';
@@ -1692,7 +1736,10 @@ export type GetNotificationsData = {
     body?: never;
     path?: never;
     query?: {
-        page?: number;
+        /**
+         * Number of rows to skip before the first one returned
+         */
+        offset?: number;
         limit?: number;
     };
     url: '/notifications';
@@ -1740,7 +1787,10 @@ export type GetPlatformOrganizationsData = {
     body?: never;
     path?: never;
     query?: {
-        page?: number;
+        /**
+         * Number of rows to skip before the first one returned
+         */
+        offset?: number;
         limit?: number;
     };
     url: '/platform/organizations';
@@ -1821,7 +1871,10 @@ export type GetPlatformOrganizationsByOrganizationIdTicketsData = {
         organizationId: string;
     };
     query?: {
-        page?: number;
+        /**
+         * Number of rows to skip before the first one returned
+         */
+        offset?: number;
         limit?: number;
     };
     url: '/platform/organizations/{organizationId}/tickets';
@@ -1851,7 +1904,10 @@ export type GetOrganizationsPlatformAccessLogData = {
     body?: never;
     path?: never;
     query?: {
-        page?: number;
+        /**
+         * Number of rows to skip before the first one returned
+         */
+        offset?: number;
         limit?: number;
     };
     url: '/organizations/platform-access-log';

@@ -881,18 +881,41 @@ paths:
     get:
       tags: [ Users ]
       summary: List users in the current organization (Admin/Owner only)
+      description: >
+        The management view of the caller's organization: full user records,
+        so it is limited to ACTIVE Owners and Admins. Users are sorted by name,
+        then id, so the order is the same on every request. Active and deactivated users are both
+        returned unless `status` filters them.
       security:
         - entraBearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/OffsetParam'
         - $ref: '#/components/parameters/LimitParam'
+        - name: name
+          in: query
+          description: Case-insensitive match on part of the user's name
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: email
+          in: query
+          description: >
+            Case-insensitive match on part of the user's email. Combined with
+            `name`, a user must match both.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
         - name: role
           in: query
           schema:
             $ref: '#/components/schemas/Role'
         - name: status
           in: query
-          description: Filter by user status
+          description: >
+            Filter by user status. PENDING_ONBOARDING is not offered: those
+            users have no organization yet, so they never appear here.
           schema:
             type: string
             enum: [ ACTIVE, DEACTIVATED ]
@@ -903,6 +926,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedUsers'
+        '400':
+          description: Invalid query parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient permissions (caller is not an ACTIVE OWNER or ADMIN)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       x-required-roles:
         - OWNER
         - ADMIN
@@ -1039,7 +1074,7 @@ paths:
       security:
         - entraBearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/OffsetParam'
         - $ref: '#/components/parameters/LimitParam'
         - name: status
           in: query
@@ -1318,7 +1353,7 @@ paths:
         - entraBearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TicketIdParam'
-        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/OffsetParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
@@ -1347,7 +1382,7 @@ paths:
         - entraBearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TicketIdParam'
-        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/OffsetParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
@@ -1373,7 +1408,7 @@ paths:
         - entraBearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TicketIdParam'
-        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/OffsetParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
@@ -1399,7 +1434,7 @@ paths:
         - entraBearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TicketIdParam'
-        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/OffsetParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
@@ -1455,7 +1490,7 @@ paths:
       security:
         - entraBearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/OffsetParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
@@ -1515,7 +1550,7 @@ paths:
       security:
         - platformBearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/OffsetParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
@@ -1611,7 +1646,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/OffsetParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
@@ -1640,7 +1675,7 @@ paths:
       security:
         - entraBearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/OffsetParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
@@ -1699,18 +1734,21 @@ components:
             $ref: '#/components/schemas/Error'
 
   parameters:
-    PageParam:
-      name: page
+    OffsetParam:
+      name: offset
       in: query
+      description: Number of rows to skip before the first one returned
       schema:
         type: integer
-        default: 1
+        default: 0
+        minimum: 0
     LimitParam:
       name: limit
       in: query
       schema:
         type: integer
         default: 20
+        minimum: 1
         maximum: 100
     UserIdParam:
       name: userId
@@ -2055,13 +2093,13 @@ components:
 
     PaginatedNotifications:
       type: object
-      required: [ data, page, limit, total ]
+      required: [ data, offset, limit, total ]
       properties:
         data:
           type: array
           items:
             $ref: '#/components/schemas/Notification'
-        page:
+        offset:
           type: integer
         limit:
           type: integer
@@ -2295,13 +2333,13 @@ components:
 
     PaginatedUsers:
       type: object
-      required: [ data, page, limit, total ]
+      required: [ data, offset, limit, total ]
       properties:
         data:
           type: array
           items:
             $ref: '#/components/schemas/User'
-        page:
+        offset:
           type: integer
         limit:
           type: integer
@@ -2310,13 +2348,13 @@ components:
 
     PaginatedOrganizations:
       type: object
-      required: [ data, page, limit, total ]
+      required: [ data, offset, limit, total ]
       properties:
         data:
           type: array
           items:
             $ref: '#/components/schemas/Organization'
-        page:
+        offset:
           type: integer
         limit:
           type: integer
@@ -2398,13 +2436,13 @@ components:
 
     PaginatedTickets:
       type: object
-      required: [ data, page, limit, total ]
+      required: [ data, offset, limit, total ]
       properties:
         data:
           type: array
           items:
             $ref: '#/components/schemas/Ticket'
-        page:
+        offset:
           type: integer
         limit:
           type: integer
@@ -2759,13 +2797,13 @@ components:
 
     PaginatedPlatformAccessSessions:
       type: object
-      required: [ data, page, limit, total ]
+      required: [ data, offset, limit, total ]
       properties:
         data:
           type: array
           items:
             $ref: '#/components/schemas/PlatformAccessSession'
-        page:
+        offset:
           type: integer
         limit:
           type: integer

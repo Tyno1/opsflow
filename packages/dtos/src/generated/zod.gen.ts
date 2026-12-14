@@ -225,7 +225,7 @@ export const zNotification = z.strictObject({
 
 export const zPaginatedNotifications = z.strictObject({
     data: z.array(zNotification),
-    page: z.int(),
+    offset: z.int(),
     limit: z.int(),
     total: z.int()
 });
@@ -281,14 +281,14 @@ export const zAuthResponse = z.strictObject({
 
 export const zPaginatedUsers = z.strictObject({
     data: z.array(zUser),
-    page: z.int(),
+    offset: z.int(),
     limit: z.int(),
     total: z.int()
 });
 
 export const zPaginatedOrganizations = z.strictObject({
     data: z.array(zOrganization),
-    page: z.int(),
+    offset: z.int(),
     limit: z.int(),
     total: z.int()
 });
@@ -326,7 +326,7 @@ export const zTicket = z.strictObject({
 
 export const zPaginatedTickets = z.strictObject({
     data: z.array(zTicket),
-    page: z.int(),
+    offset: z.int(),
     limit: z.int(),
     total: z.int()
 });
@@ -479,7 +479,7 @@ export const zPlatformAccessSession = z.strictObject({
 
 export const zPaginatedPlatformAccessSessions = z.strictObject({
     data: z.array(zPlatformAccessSession),
-    page: z.int(),
+    offset: z.int(),
     limit: z.int(),
     total: z.int()
 });
@@ -493,9 +493,12 @@ export const zError = z.strictObject({
     code: z.string().optional()
 });
 
-export const zPageParam = z.int().default(1);
+/**
+ * Number of rows to skip before the first one returned
+ */
+export const zOffsetParam = z.int().gte(0).default(0);
 
-export const zLimitParam = z.int().lte(100).default(20);
+export const zLimitParam = z.int().gte(1).lte(100).default(20);
 
 export const zUserIdParam = z.uuid();
 
@@ -704,8 +707,10 @@ export const zPatchOrganizationsSubcategoriesBySubcategoryIdPath = z.strictObjec
 export const zPatchOrganizationsSubcategoriesBySubcategoryIdResponse = zSubcategory;
 
 export const zGetUsersQuery = z.strictObject({
-    page: z.int().optional().default(1),
-    limit: z.int().lte(100).optional().default(20),
+    offset: z.coerce.number().int().gte(0).optional().default(0),
+    limit: z.coerce.number().int().gte(1).lte(100).optional().default(20),
+    name: z.string().min(1).max(100).optional(),
+    email: z.string().min(1).max(100).optional(),
     role: zRole.optional(),
     status: z.enum(['ACTIVE', 'DEACTIVATED']).optional()
 });
@@ -745,8 +750,8 @@ export const zPatchUsersByUserIdPath = z.strictObject({
 export const zPatchUsersByUserIdResponse = zUser;
 
 export const zGetTicketsQuery = z.strictObject({
-    page: z.int().optional().default(1),
-    limit: z.int().lte(100).optional().default(20),
+    offset: z.coerce.number().int().gte(0).optional().default(0),
+    limit: z.coerce.number().int().gte(1).lte(100).optional().default(20),
     status: zTicketStatus.optional(),
     priority: zTicketPriority.optional(),
     assignedTo: z.uuid().optional(),
@@ -848,8 +853,8 @@ export const zGetTicketsByTicketIdActivityPath = z.strictObject({
 });
 
 export const zGetTicketsByTicketIdActivityQuery = z.strictObject({
-    page: z.int().optional().default(1),
-    limit: z.int().lte(100).optional().default(20)
+    offset: z.coerce.number().int().gte(0).optional().default(0),
+    limit: z.coerce.number().int().gte(1).lte(100).optional().default(20)
 });
 
 /**
@@ -862,8 +867,8 @@ export const zGetTicketsByTicketIdAssignmentsPath = z.strictObject({
 });
 
 export const zGetTicketsByTicketIdAssignmentsQuery = z.strictObject({
-    page: z.int().optional().default(1),
-    limit: z.int().lte(100).optional().default(20)
+    offset: z.coerce.number().int().gte(0).optional().default(0),
+    limit: z.coerce.number().int().gte(1).lte(100).optional().default(20)
 });
 
 /**
@@ -876,8 +881,8 @@ export const zGetTicketsByTicketIdSummariesPath = z.strictObject({
 });
 
 export const zGetTicketsByTicketIdSummariesQuery = z.strictObject({
-    page: z.int().optional().default(1),
-    limit: z.int().lte(100).optional().default(20)
+    offset: z.coerce.number().int().gte(0).optional().default(0),
+    limit: z.coerce.number().int().gte(1).lte(100).optional().default(20)
 });
 
 /**
@@ -890,8 +895,8 @@ export const zGetTicketsByTicketIdClassificationsPath = z.strictObject({
 });
 
 export const zGetTicketsByTicketIdClassificationsQuery = z.strictObject({
-    page: z.int().optional().default(1),
-    limit: z.int().lte(100).optional().default(20)
+    offset: z.coerce.number().int().gte(0).optional().default(0),
+    limit: z.coerce.number().int().gte(1).lte(100).optional().default(20)
 });
 
 /**
@@ -910,8 +915,8 @@ export const zGetAnalyticsOverviewQuery = z.strictObject({
 export const zGetAnalyticsOverviewResponse = zAnalyticsOverview;
 
 export const zGetNotificationsQuery = z.strictObject({
-    page: z.int().optional().default(1),
-    limit: z.int().lte(100).optional().default(20)
+    offset: z.coerce.number().int().gte(0).optional().default(0),
+    limit: z.coerce.number().int().gte(1).lte(100).optional().default(20)
 });
 
 /**
@@ -925,8 +930,8 @@ export const zGetNotificationsResponse = zPaginatedNotifications;
 export const zPostPlatformAuthSessionResponse = zPlatformUser;
 
 export const zGetPlatformOrganizationsQuery = z.strictObject({
-    page: z.int().optional().default(1),
-    limit: z.int().lte(100).optional().default(20)
+    offset: z.coerce.number().int().gte(0).optional().default(0),
+    limit: z.coerce.number().int().gte(1).lte(100).optional().default(20)
 });
 
 /**
@@ -955,8 +960,8 @@ export const zGetPlatformOrganizationsByOrganizationIdTicketsPath = z.strictObje
 });
 
 export const zGetPlatformOrganizationsByOrganizationIdTicketsQuery = z.strictObject({
-    page: z.int().optional().default(1),
-    limit: z.int().lte(100).optional().default(20)
+    offset: z.coerce.number().int().gte(0).optional().default(0),
+    limit: z.coerce.number().int().gte(1).lte(100).optional().default(20)
 });
 
 /**
@@ -965,8 +970,8 @@ export const zGetPlatformOrganizationsByOrganizationIdTicketsQuery = z.strictObj
 export const zGetPlatformOrganizationsByOrganizationIdTicketsResponse = zPaginatedTickets;
 
 export const zGetOrganizationsPlatformAccessLogQuery = z.strictObject({
-    page: z.int().optional().default(1),
-    limit: z.int().lte(100).optional().default(20)
+    offset: z.coerce.number().int().gte(0).optional().default(0),
+    limit: z.coerce.number().int().gte(1).lte(100).optional().default(20)
 });
 
 /**
