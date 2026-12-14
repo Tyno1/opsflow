@@ -43,7 +43,14 @@ export type Invite = {
     expiresAt: string;
     createdAt: string;
     acceptedAt: string | null;
+    emailStatus: InviteEmailStatus;
 };
+
+/**
+ * What happened to the invite's email. PENDING: saved but not sent yet. SENT: the email provider accepted it; delivery is not confirmed, and the provider can still reject or bounce it afterwards. FAILED: the provider refused the request or could not be reached; resend it with POST /organizations/invites/{inviteId}/resend.
+ *
+ */
+export type InviteEmailStatus = 'PENDING' | 'SENT' | 'FAILED';
 
 export type CreateOrganizationBootstrapRequest = {
     /**
@@ -549,6 +556,11 @@ export type Error = {
      * - `HANDLE_TAKEN` (409, `POST /organizations/bootstrap`)
      * - `DOMAIN_CLAIMED` (409, `POST /organizations/bootstrap`): the
      * caller's email domain is verified by another organization
+     * - `ROLE_NOT_INVITABLE` (403, `POST /organizations/invites`): the
+     * OWNER role was requested
+     * - `INVITE_NOT_RESENDABLE` (409,
+     * `POST /organizations/invites/{inviteId}/resend`): the invite is
+     * accepted, revoked or expired
      *
      */
     code?: string;
@@ -816,6 +828,11 @@ export type GetOrganizationsInvitesData = {
     path?: never;
     query?: {
         status?: 'PENDING' | 'ACCEPTED' | 'EXPIRED' | 'REVOKED';
+        /**
+         * Only invites whose email is in this state; with status=PENDING and emailStatus=FAILED, the invites whose email needs resending
+         *
+         */
+        emailStatus?: InviteEmailStatus;
     };
     url: '/organizations/invites';
 };
@@ -850,7 +867,7 @@ export type PostOrganizationsInvitesErrors = {
 
 export type PostOrganizationsInvitesResponses = {
     /**
-     * Invite created
+     * Invite created, with the outcome of its email in `emailStatus`
      */
     201: Invite;
 };
@@ -889,6 +906,47 @@ export type DeleteOrganizationsInvitesByInviteIdResponses = {
 };
 
 export type DeleteOrganizationsInvitesByInviteIdResponse = DeleteOrganizationsInvitesByInviteIdResponses[keyof DeleteOrganizationsInvitesByInviteIdResponses];
+
+export type PostOrganizationsInvitesByInviteIdResendData = {
+    body?: never;
+    path: {
+        inviteId: string;
+    };
+    query?: never;
+    url: '/organizations/invites/{inviteId}/resend';
+};
+
+export type PostOrganizationsInvitesByInviteIdResendErrors = {
+    /**
+     * No Bearer token, or the token is invalid or expired, lacks the `access` scope, or is missing the `oid` or `email` claim.
+     *
+     */
+    401: Error;
+    /**
+     * Insufficient permissions
+     */
+    403: unknown;
+    /**
+     * Invite not found
+     */
+    404: unknown;
+    /**
+     * The invite is no longer pending (accepted or revoked) or has expired (INVITE_NOT_RESENDABLE)
+     *
+     */
+    409: unknown;
+};
+
+export type PostOrganizationsInvitesByInviteIdResendError = PostOrganizationsInvitesByInviteIdResendErrors[keyof PostOrganizationsInvitesByInviteIdResendErrors];
+
+export type PostOrganizationsInvitesByInviteIdResendResponses = {
+    /**
+     * The invite with its new expiry and email outcome
+     */
+    200: Invite;
+};
+
+export type PostOrganizationsInvitesByInviteIdResendResponse = PostOrganizationsInvitesByInviteIdResendResponses[keyof PostOrganizationsInvitesByInviteIdResendResponses];
 
 export type GetOrganizationsDepartmentsData = {
     body?: never;

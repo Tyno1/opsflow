@@ -15,6 +15,9 @@ vi.mock("@/services/auth/session.js", () => ({
 	},
 }));
 
+// Emails are never sent from tests; tests that care assert on this mock.
+vi.mock("@/services/emailSender/brevo.js", () => ({ sendEmail: vi.fn() }));
+
 beforeEach(async () => {
 	const tables = await prisma.$queryRaw<{ tablename: string }[]>`
 		SELECT tablename FROM pg_tables

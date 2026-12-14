@@ -35,6 +35,7 @@ export const invitePublicSelect = {
 	expiresAt: true,
 	createdAt: true,
 	acceptedAt: true,
+	emailStatus: true,
 } satisfies Record<keyof Invite, true> satisfies Prisma.InviteSelect;
 
 export type PublicUser = Prisma.UserGetPayload<{

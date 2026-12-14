@@ -70,6 +70,12 @@ enum InviteStatus {
   REVOKED
 }
 
+enum InviteEmailStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
 enum NotificationType {
   TICKET_STATUS_CHANGED
   TICKET_SPECIALIST_REPLIED
@@ -165,21 +171,24 @@ model User {
 }
 
 model Invite {
-  id              String       @id @default(uuid()) @db.Uuid
-  organizationId  String       @db.Uuid
+  id              String            @id @default(uuid()) @db.Uuid
+  organizationId  String            @db.Uuid
   email           String
   role            Role
-  status          InviteStatus @default(PENDING)
-  invitedByUserId String?      @db.Uuid
+  status          InviteStatus      @default(PENDING)
+  invitedByUserId String?           @db.Uuid
   expiresAt       DateTime
-  createdAt       DateTime     @default(now())
+  createdAt       DateTime          @default(now())
   acceptedAt      DateTime?
+  emailStatus     InviteEmailStatus @default(PENDING)
+  emailMessageId  String?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   invitedBy    User?        @relation("InviteCreatedBy", fields: [invitedByUserId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, status])
   @@index([organizationId, email])
+  @@index([emailStatus, status])
   @@map("invites")
 }
 

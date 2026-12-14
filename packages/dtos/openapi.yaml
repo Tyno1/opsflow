@@ -396,6 +396,13 @@ paths:
           schema:
             type: string
             enum: [ PENDING, ACCEPTED, EXPIRED, REVOKED ]
+        - name: emailStatus
+          in: query
+          description: >
+            Only invites whose email is in this state; with status=PENDING and
+            emailStatus=FAILED, the invites whose email needs resending
+          schema:
+            $ref: '#/components/schemas/InviteEmailStatus'
       responses:
         '200':
           description: List of invites
@@ -417,6 +424,12 @@ paths:
         automatically when that email signs in via Entra ID and hits POST
         /auth/session for the first time.
 
+        After the invite is saved, an email with a sign-in link is sent to the
+        invitee, and the outcome is stored as `emailStatus`. A failed send does
+        not fail the request: the invite is still returned with 201 and
+        `emailStatus: FAILED`, so the caller can share the invite another way or
+        retry with POST /organizations/invites/{inviteId}/resend.
+
         The OWNER role cannot be granted by invite (error code
         ROLE_NOT_INVITABLE): ownership is transferred explicitly, so an ADMIN
         cannot escalate by inviting an account they control as OWNER. The
@@ -431,7 +444,7 @@ paths:
               $ref: '#/components/schemas/CreateOrganizationInviteRequest'
       responses:
         '201':
-          description: Invite created
+          description: Invite created, with the outcome of its email in `emailStatus`
           content:
             application/json:
               schema:
@@ -468,6 +481,45 @@ paths:
           description: Invite not found
         '409':
           description: Invite already accepted, cannot revoke
+      x-required-roles:
+        - OWNER
+        - ADMIN
+
+  /organizations/invites/{inviteId}/resend:
+    post:
+      tags: [ Organizations ]
+      summary: Email a pending invite again (Owner/Admin only)
+      description: >
+        Sends the invite email again and resets the invite's expiry to 7 days
+        from now. Only a PENDING invite that has not expired can be resent; for
+        an expired one, create a new invite. A failed send still returns 200,
+        with `emailStatus: FAILED`.
+      security:
+        - entraBearerAuth: []
+      parameters:
+        - name: inviteId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The invite with its new expiry and email outcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invite'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Insufficient permissions
+        '404':
+          description: Invite not found
+        '409':
+          description: >
+            The invite is no longer pending (accepted or revoked) or has
+            expired (INVITE_NOT_RESENDABLE)
       x-required-roles:
         - OWNER
         - ADMIN
@@ -1712,7 +1764,7 @@ components:
 
     Invite:
       type: object
-      required: [ id, organizationId, email, role, status, invitedByUserId, expiresAt, createdAt, acceptedAt ]
+      required: [ id, organizationId, email, role, status, invitedByUserId, expiresAt, createdAt, acceptedAt, emailStatus ]
       description: >
         A pending offer for someone to join an organization with a specific
         role. Consumed exactly once, at the point the invited email first
@@ -1749,6 +1801,18 @@ components:
         acceptedAt:
           type: [ string, "null" ]
           format: date-time
+        emailStatus:
+          $ref: '#/components/schemas/InviteEmailStatus'
+
+    InviteEmailStatus:
+      type: string
+      enum: [ PENDING, SENT, FAILED ]
+      description: >
+        What happened to the invite's email. PENDING: saved but not sent yet.
+        SENT: the email provider accepted it; delivery is not confirmed, and the
+        provider can still reject or bounce it afterwards. FAILED: the provider
+        refused the request or could not be reached; resend it with POST
+        /organizations/invites/{inviteId}/resend.
 
     CreateOrganizationBootstrapRequest:
       type: object
@@ -2727,6 +2791,11 @@ components:
             - `HANDLE_TAKEN` (409, `POST /organizations/bootstrap`)
             - `DOMAIN_CLAIMED` (409, `POST /organizations/bootstrap`): the
               caller's email domain is verified by another organization
+            - `ROLE_NOT_INVITABLE` (403, `POST /organizations/invites`): the
+              OWNER role was requested
+            - `INVITE_NOT_RESENDABLE` (409,
+              `POST /organizations/invites/{inviteId}/resend`): the invite is
+              accepted, revoked or expired
 
 security:
   - entraBearerAuth: []

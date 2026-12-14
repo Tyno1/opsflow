@@ -1,6 +1,9 @@
 "use server";
 
-import type { PostOrganizationsInvitesResponse } from "@repo/dtos";
+import type {
+	InviteEmailStatus,
+	PostOrganizationsInvitesResponse,
+} from "@repo/dtos";
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { ApiError, apiFetch } from "@/lib/api/client";
@@ -18,7 +21,7 @@ export type CreateInviteState = {
 	values: CreateInviteValues;
 	fieldErrors?: CreateInviteFieldErrors;
 	formError?: string;
-	created?: { email: string; message: string };
+	created?: { email: string; message: string; emailStatus: InviteEmailStatus };
 };
 
 function describeCreateInviteError(
@@ -64,6 +67,7 @@ export async function createInviteServerAction(
 			created: {
 				email: invite.email,
 				message: buildInviteMessage(invite, organization.name),
+				emailStatus: invite.emailStatus,
 			},
 		};
 	} catch (error) {

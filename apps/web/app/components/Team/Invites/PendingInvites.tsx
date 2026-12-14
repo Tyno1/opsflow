@@ -1,10 +1,16 @@
-import type { Invite } from "@repo/dtos";
+import type { Invite, InviteEmailStatus } from "@repo/dtos";
 import { MHeading } from "@repo/ui/components/atoms";
 import { CopyButton } from "@/components/CopyButton";
 import { buildInviteMessage } from "@/lib/invites/invite-message";
 import { ROLE_LABELS } from "@/lib/rbac/role-labels";
 import { InviteDialog } from "./InviteDialog";
-import { RevokeInviteButton } from "./RevokeInviteButton";
+import { InviteRowActions } from "./InviteRowActions";
+
+const EMAIL_STATUS_LABELS: Record<InviteEmailStatus, string> = {
+	PENDING: "Sending email…",
+	SENT: "Emailed",
+	FAILED: "Email not sent",
+};
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -57,6 +63,20 @@ export function PendingInvites({
 								<span className="text-xs text-muted-foreground">
 									{ROLE_LABELS[invite.role]} ·{" "}
 									{describeExpiry(invite.expiresAt, now)}
+									{invite.emailStatus === "SENT" ? null : (
+										<>
+											{" · "}
+											<span
+												className={
+													invite.emailStatus === "FAILED"
+														? "text-destructive"
+														: undefined
+												}
+											>
+												{EMAIL_STATUS_LABELS[invite.emailStatus]}
+											</span>
+										</>
+									)}
 								</span>
 							</div>
 							<div className="flex flex-wrap items-center gap-2">
@@ -65,7 +85,7 @@ export function PendingInvites({
 									label="Copy message"
 									text={buildInviteMessage(invite, organizationName)}
 								/>
-								<RevokeInviteButton inviteId={invite.id} email={invite.email} />
+								<InviteRowActions inviteId={invite.id} email={invite.email} />
 							</div>
 						</li>
 					))}

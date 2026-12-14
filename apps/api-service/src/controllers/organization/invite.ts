@@ -3,6 +3,8 @@ import {
 	zGetOrganizationsInvitesQuery,
 	zGetOrganizationsInvitesResponse,
 	zPostOrganizationsInvitesBody,
+	zPostOrganizationsInvitesByInviteIdResendPath,
+	zPostOrganizationsInvitesByInviteIdResendResponse,
 	zPostOrganizationsInvitesResponse,
 } from "@repo/dtos/validation";
 import type { Request, Response } from "express";
@@ -10,6 +12,7 @@ import { getAuthorizedMember } from "@/middleware/requireMember.js";
 import {
 	createOrganizationInvite,
 	listOrganizationInvites,
+	resendOrganizationInvite,
 	revokeOrganizationInvite,
 } from "@/services/organization/invite.js";
 import { sendJson } from "@/utils/sendJson.js";
@@ -29,6 +32,18 @@ export async function listInvites(req: Request, res: Response) {
 	);
 
 	sendJson(res, 200, zGetOrganizationsInvitesResponse, invites);
+}
+
+export async function resendInvite(req: Request, res: Response) {
+	const { inviteId } = zPostOrganizationsInvitesByInviteIdResendPath.parse(
+		req.params,
+	);
+	const invite = await resendOrganizationInvite(
+		getAuthorizedMember(req),
+		inviteId,
+	);
+
+	sendJson(res, 200, zPostOrganizationsInvitesByInviteIdResendResponse, invite);
 }
 
 export async function revokeInvite(req: Request, res: Response) {

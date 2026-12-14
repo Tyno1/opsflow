@@ -46,6 +46,16 @@ export const zTicketType = z.enum([
 ]);
 
 /**
+ * What happened to the invite's email. PENDING: saved but not sent yet. SENT: the email provider accepted it; delivery is not confirmed, and the provider can still reject or bounce it afterwards. FAILED: the provider refused the request or could not be reached; resend it with POST /organizations/invites/{inviteId}/resend.
+ *
+ */
+export const zInviteEmailStatus = z.enum([
+    'PENDING',
+    'SENT',
+    'FAILED'
+]);
+
+/**
  * A pending offer for someone to join an organization with a specific role. Consumed exactly once, at the point the invited email first authenticates via Entra ID and hits POST /auth/session.
  *
  */
@@ -63,7 +73,8 @@ export const zInvite = z.strictObject({
     invitedByUserId: z.uuid().nullable(),
     expiresAt: z.iso.datetime(),
     createdAt: z.iso.datetime(),
-    acceptedAt: z.iso.datetime().nullable()
+    acceptedAt: z.iso.datetime().nullable(),
+    emailStatus: zInviteEmailStatus
 });
 
 export const zCreateOrganizationBootstrapRequest = z.strictObject({
@@ -548,7 +559,8 @@ export const zGetOrganizationsInvitesQuery = z.strictObject({
         'ACCEPTED',
         'EXPIRED',
         'REVOKED'
-    ]).optional()
+    ]).optional(),
+    emailStatus: zInviteEmailStatus.optional()
 });
 
 /**
@@ -559,7 +571,7 @@ export const zGetOrganizationsInvitesResponse = z.array(zInvite);
 export const zPostOrganizationsInvitesBody = zCreateOrganizationInviteRequest;
 
 /**
- * Invite created
+ * Invite created, with the outcome of its email in `emailStatus`
  */
 export const zPostOrganizationsInvitesResponse = zInvite;
 
@@ -571,6 +583,15 @@ export const zDeleteOrganizationsInvitesByInviteIdPath = z.strictObject({
  * Invite revoked
  */
 export const zDeleteOrganizationsInvitesByInviteIdResponse = z.void();
+
+export const zPostOrganizationsInvitesByInviteIdResendPath = z.strictObject({
+    inviteId: z.uuid()
+});
+
+/**
+ * The invite with its new expiry and email outcome
+ */
+export const zPostOrganizationsInvitesByInviteIdResendResponse = zInvite;
 
 export const zGetOrganizationsDepartmentsQuery = z.strictObject({
     includeInactive: z.boolean().optional().default(false)

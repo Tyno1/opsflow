@@ -37,12 +37,11 @@ async function syncMembership(token: JWT): Promise<JWT> {
 		token.sessionError = undefined;
 		return token;
 	} catch (error) {
-		return clearMembership(
-			token,
-			error instanceof ApiError && error.code === "ACCOUNT_DEACTIVATED"
-				? "AccountDeactivated"
-				: "SessionUnavailable",
-		);
+		if (error instanceof ApiError && error.code === "ACCOUNT_DEACTIVATED") {
+			return clearMembership(token, "AccountDeactivated");
+		}
+		console.error("Could not load the user's membership from the API", error);
+		return clearMembership(token, "SessionUnavailable");
 	}
 }
 
@@ -99,19 +98,22 @@ const result = NextAuth({
 				try {
 					Object.assign(token, await refreshAccessToken(token.refreshToken));
 				} catch (error) {
-					return clearMembership(
-						token,
+					if (
 						error instanceof TokenRefreshError &&
-							error.status >= 400 &&
-							error.status < 500
-							? "SessionExpired"
-							: "SessionUnavailable",
-					);
+						error.status >= 400 &&
+						error.status < 500
+					) {
+						return clearMembership(token, "SessionExpired");
+					}
+					console.error("Could not refresh the access token", error);
+					return clearMembership(token, "SessionUnavailable");
 				}
 				return syncMembership(token);
 			}
 
-			if (trigger === "update") return syncMembership(token);
+			if (trigger === "update" || token.sessionError === "SessionUnavailable") {
+				return syncMembership(token);
+			}
 
 			return token;
 		},

@@ -33,11 +33,20 @@ export function InviteForm({ onDone }: InviteFormProps) {
 	if (state.created) {
 		return (
 			<div className="grid gap-4">
-				<p className="m-0 text-sm">
-					Invite created for{" "}
-					<span className="font-medium">{state.created.email}</span>. Opsflow
-					doesn't send emails yet, so send them this message:
-				</p>
+				{state.created.emailStatus === "SENT" ? (
+					<p className="m-0 text-sm">
+						We've emailed an invite to{" "}
+						<span className="font-medium">{state.created.email}</span>. If it
+						doesn't arrive, send them this message yourself:
+					</p>
+				) : (
+					<p role="alert" className="m-0 text-sm">
+						The invite for{" "}
+						<span className="font-medium">{state.created.email}</span> is saved,
+						but we couldn't email it. Send them this message yourself, or use
+						Resend on the invite later:
+					</p>
+				)}
 				<pre className="m-0 whitespace-pre-wrap rounded-lg bg-muted p-3 font-sans text-sm">
 					{state.created.message}
 				</pre>

@@ -56,7 +56,11 @@ describe("InviteDialog", () => {
 	it("shows the message to send once the invite is created, and closes on Done", async () => {
 		action.mockResolvedValueOnce({
 			values: { email: "sam@acme.com", role: "REQUESTER" },
-			created: { email: "sam@acme.com", message: "You've been invited" },
+			created: {
+				email: "sam@acme.com",
+				message: "You've been invited",
+				emailStatus: "SENT",
+			},
 		});
 		const { user } = await openDialog();
 
@@ -64,6 +68,7 @@ describe("InviteDialog", () => {
 		await user.click(screen.getByRole("button", { name: "Create invite" }));
 
 		expect(await screen.findByText("You've been invited")).toBeInTheDocument();
+		expect(screen.getByText(/We've emailed an invite to/)).toBeInTheDocument();
 		expect(
 			screen.getByRole("button", { name: "Copy message" }),
 		).toBeInTheDocument();
@@ -72,5 +77,27 @@ describe("InviteDialog", () => {
 		await vi.waitFor(() =>
 			expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
 		);
+	});
+
+	it("says so when the invite email couldn't be sent", async () => {
+		action.mockResolvedValueOnce({
+			values: { email: "sam@acme.com", role: "REQUESTER" },
+			created: {
+				email: "sam@acme.com",
+				message: "You've been invited",
+				emailStatus: "FAILED",
+			},
+		});
+		const { user } = await openDialog();
+
+		await user.type(screen.getByLabelText(/Email/), "sam@acme.com");
+		await user.click(screen.getByRole("button", { name: "Create invite" }));
+
+		expect(await screen.findByRole("alert")).toHaveTextContent(
+			"we couldn't email it",
+		);
+		expect(
+			screen.getByRole("button", { name: "Copy message" }),
+		).toBeInTheDocument();
 	});
 });
