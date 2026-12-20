@@ -1,7 +1,8 @@
-import type { GetOrganizationsMeResponse } from "@repo/dtos";
+import { getOrganizationsMe } from "@repo/dtos/sdk";
 import { cache } from "react";
-import { apiFetch } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
 
-export const getCurrentOrganization = cache(() =>
-	apiFetch<GetOrganizationsMeResponse>("/organizations/me"),
-);
+export const getCurrentOrganization = cache(async () => {
+	const { data } = await getOrganizationsMe({ client: api });
+	return data;
+});

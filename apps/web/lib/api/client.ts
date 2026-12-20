@@ -1,8 +1,7 @@
+import { createClient, createConfig } from "@repo/dtos/client";
 import { cookies } from "next/headers";
 import { getToken } from "next-auth/jwt";
 import { needsRefresh, refreshAccessToken } from "@/lib/api/access-token";
-
-const API_BASE_URL = process.env.API_BASE_URL ?? "http://localhost:4000/v1";
 
 export class ApiError extends Error {
 	constructor(
@@ -41,40 +40,37 @@ async function getValidAccessToken(): Promise<string> {
 	}
 }
 
-type ApiRequestInit = Omit<RequestInit, "body"> & { body?: unknown };
-
-export async function callApi<T>(
-	path: string,
-	token: string,
-	init: ApiRequestInit = {},
-): Promise<T> {
-	const { body, headers, ...rest } = init;
-	const response = await fetch(`${API_BASE_URL}${path}`, {
-		cache: "no-store",
-		...rest,
-		headers: {
-			...(body === undefined ? {} : { "Content-Type": "application/json" }),
-			...headers,
-			Authorization: `Bearer ${token}`,
-		},
-		body: body === undefined ? undefined : JSON.stringify(body),
-	});
-
-	if (!response.ok) {
-		const error = (await response.json().catch(() => null)) as {
-			code?: string;
-			message?: string;
-		} | null;
-		throw new ApiError(response.status, error?.code, error?.message);
-	}
-
-	if (response.status === 204) return undefined as T;
-	return (await response.json()) as T;
+function readErrorBody(body: unknown): { code?: string; message?: string } {
+	if (typeof body !== "object" || body === null) return {};
+	const { code, message } = body as Record<string, unknown>;
+	return {
+		code: typeof code === "string" ? code : undefined,
+		message: typeof message === "string" ? message : undefined,
+	};
 }
 
-export async function apiFetch<T>(
-	path: string,
-	init: ApiRequestInit = {},
-): Promise<T> {
-	return callApi<T>(path, await getValidAccessToken(), init);
+/**
+ * Pass as `client` to the generated functions in `@repo/dtos/sdk`. Requests
+ * carry the signed-in user's token; pass `auth` to send another one.
+ */
+export const api = createClient(
+	createConfig({
+		baseUrl: process.env.API_BASE_URL ?? "http://localhost:4000/v1",
+		cache: "no-store",
+		auth: () => getValidAccessToken(),
+		throwOnError: true,
+	}),
+);
+
+api.interceptors.error.use((error, response) => {
+	if (!response || response.ok) return error;
+	const { code, message } = readErrorBody(error);
+	return new ApiError(response.status, code, message);
+});
+
+if (process.env.NODE_ENV === "production") {
+	api.interceptors.request.use((request, options) => {
+		options.responseValidator = undefined;
+		return request;
+	});
 }

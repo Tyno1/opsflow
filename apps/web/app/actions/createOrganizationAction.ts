@@ -1,8 +1,9 @@
 "use server";
 
 import type { CreateOrganizationBootstrapRequest } from "@repo/dtos";
+import { postOrganizationsBootstrap } from "@repo/dtos/sdk";
 import { redirect } from "next/navigation";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { ApiError, api } from "@/lib/api/client";
 import { updateSession } from "@/lib/auth";
 import { DEFAULT_AUTHENTICATED_PATH } from "@/lib/rbac/route-access";
 import {
@@ -27,7 +28,7 @@ export async function createOrganizationServerAction(
 	if (!data) return { values, fieldErrors };
 
 	try {
-		await apiFetch("/organizations/bootstrap", { method: "POST", body: data });
+		await postOrganizationsBootstrap({ client: api, body: data });
 	} catch (error) {
 		if (error instanceof ApiError && error.code === "HANDLE_TAKEN") {
 			return {

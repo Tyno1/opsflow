@@ -1,4 +1,5 @@
-import type { PostAuthSessionResponse, Role, UserStatus } from "@repo/dtos";
+import type { Role, UserStatus } from "@repo/dtos";
+import { postAuthSession } from "@repo/dtos/sdk";
 import NextAuth, { type NextAuthResult } from "next-auth";
 import type { JWT } from "next-auth/jwt";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
@@ -9,7 +10,7 @@ import {
 	requestedScopes,
 	TokenRefreshError,
 } from "@/lib/api/access-token";
-import { ApiError, callApi } from "@/lib/api/client";
+import { ApiError, api } from "@/lib/api/client";
 import type { SessionError } from "@/lib/rbac/route-access";
 
 const ciamTenantId = process.env.AUTH_CIAM_TENANT_ID ?? "";
@@ -25,11 +26,9 @@ function clearMembership(token: JWT, error: SessionError): JWT {
 
 async function syncMembership(token: JWT): Promise<JWT> {
 	try {
-		const { user } = await callApi<PostAuthSessionResponse>(
-			"/auth/session",
-			token.accessToken ?? "",
-			{ method: "POST" },
-		);
+		const {
+			data: { user },
+		} = await postAuthSession({ client: api, auth: token.accessToken ?? "" });
 		token.userId = user.id;
 		token.role = user.role;
 		token.status = user.status;

@@ -6,6 +6,8 @@
 	"exports": {
 		".": "./src/generated/types.gen.ts",
 		"./validation": "./src/generated/zod.gen.ts",
+		"./sdk": "./src/generated/sdk.gen.ts",
+		"./client": "./src/generated/client/index.ts",
 		"./openapi.yaml": {
 			"types": "./openapi.yaml.d.ts",
 			"default": "./src/openapi-yaml.ts"

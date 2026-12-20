@@ -1,13 +1,11 @@
 "use server";
 
-import type {
-	InviteEmailStatus,
-	PostOrganizationsInvitesByInviteIdResendResponse,
-} from "@repo/dtos";
+import type { InviteEmailStatus } from "@repo/dtos";
+import { postOrganizationsInvitesByInviteIdResend } from "@repo/dtos/sdk";
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { ApiError, api } from "@/lib/api/client";
 import { DASHBOARD_PATHS } from "@/lib/rbac/route-access";
 
 export type ResendInviteResult = {
@@ -22,13 +20,12 @@ export async function resendInviteServerAction(
 	if (!id.success) return { error: "That invite doesn't exist." };
 
 	try {
-		const { emailStatus } =
-			await apiFetch<PostOrganizationsInvitesByInviteIdResendResponse>(
-				`/organizations/invites/${id.data}/resend`,
-				{ method: "POST" },
-			);
+		const { data: invite } = await postOrganizationsInvitesByInviteIdResend({
+			client: api,
+			path: { inviteId: id.data },
+		});
 		revalidatePath(DASHBOARD_PATHS.team);
-		return { emailStatus };
+		return { emailStatus: invite.emailStatus };
 	} catch (error) {
 		unstable_rethrow(error);
 		if (error instanceof ApiError && error.code === "INVITE_NOT_RESENDABLE") {

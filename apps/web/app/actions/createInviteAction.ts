@@ -1,12 +1,10 @@
 "use server";
 
-import type {
-	InviteEmailStatus,
-	PostOrganizationsInvitesResponse,
-} from "@repo/dtos";
+import type { InviteEmailStatus } from "@repo/dtos";
+import { postOrganizationsInvites } from "@repo/dtos/sdk";
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { ApiError, api } from "@/lib/api/client";
 import { getCurrentOrganization } from "@/lib/api/organization/getCurrentOrganization";
 import { buildInviteMessage } from "@/lib/invites/invite-message";
 import { DASHBOARD_PATHS } from "@/lib/rbac/route-access";
@@ -54,11 +52,8 @@ export async function createInviteServerAction(
 	if (!data) return { values, fieldErrors };
 
 	try {
-		const [invite, organization] = await Promise.all([
-			apiFetch<PostOrganizationsInvitesResponse>("/organizations/invites", {
-				method: "POST",
-				body: data,
-			}),
+		const [{ data: invite }, organization] = await Promise.all([
+			postOrganizationsInvites({ client: api, body: data }),
 			getCurrentOrganization(),
 		]);
 		revalidatePath(DASHBOARD_PATHS.team);

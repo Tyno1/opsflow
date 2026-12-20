@@ -1,9 +1,10 @@
 "use server";
 
+import { deleteOrganizationsInvitesByInviteId } from "@repo/dtos/sdk";
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { ApiError, api } from "@/lib/api/client";
 import { DASHBOARD_PATHS } from "@/lib/rbac/route-access";
 
 export type RevokeInviteResult = { error?: string };
@@ -15,7 +16,10 @@ export async function revokeInviteServerAction(
 	if (!id.success) return { error: "That invite doesn't exist." };
 
 	try {
-		await apiFetch(`/organizations/invites/${id.data}`, { method: "DELETE" });
+		await deleteOrganizationsInvitesByInviteId({
+			client: api,
+			path: { inviteId: id.data },
+		});
 	} catch (error) {
 		unstable_rethrow(error);
 		if (error instanceof ApiError && error.status === 409) {

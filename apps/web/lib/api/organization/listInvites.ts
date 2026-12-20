@@ -1,11 +1,16 @@
-import type { GetOrganizationsInvitesResponse, Invite } from "@repo/dtos";
+import type { GetOrganizationsInvitesData } from "@repo/dtos";
+import { getOrganizationsInvites } from "@repo/dtos/sdk";
 import { cache } from "react";
-import { apiFetch } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
 
-export const listInvites = cache((status?: Invite["status"]) =>
-	apiFetch<GetOrganizationsInvitesResponse>(
-		status
-			? `/organizations/invites?status=${status}`
-			: "/organizations/invites",
-	),
+export const listInvites = cache(
+	async (
+		status?: NonNullable<GetOrganizationsInvitesData["query"]>["status"],
+	) => {
+		const { data } = await getOrganizationsInvites({
+			client: api,
+			query: { status },
+		});
+		return data;
+	},
 );

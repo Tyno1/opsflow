@@ -13,6 +13,8 @@ export default defineConfig({
 	},
 	plugins: [
 		"@hey-api/typescript",
+		{ name: "@hey-api/client-fetch", throwOnError: true },
+		{ name: "@hey-api/sdk", validator: { response: "zod" } },
 		{
 			name: "zod",
 			"~resolvers": {
